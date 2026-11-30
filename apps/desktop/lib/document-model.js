@@ -32,6 +32,11 @@ class DocumentModel {
     bindLifecycle((text, nextIdentity) => {
       this.#savedText = text;
       this.#identity = Object.freeze({ ...nextIdentity });
+    }, (fresh, nextIdentity) => {
+      this.#text = this.#savedText = fresh.text;
+      this.#bom = fresh.bom;
+      this.#identity = Object.freeze({ ...nextIdentity });
+      this.#revision++;
     });
     Object.freeze(this);
   }
@@ -119,8 +124,8 @@ class DocumentModel {
 // Only the creator of a NEW model receives its lifecycle capability. There is
 // no lookup that grants authority over an existing service-owned document.
 function createDocumentModel(input) {
-  let acceptSaved;
-  const document = new DocumentModel(input, capability => { acceptSaved = capability; });
-  return Object.freeze({ document, acceptSaved });
+  let acceptSaved, acceptReload;
+  const document = new DocumentModel(input, (save, reload) => { acceptSaved = save; acceptReload = reload; });
+  return Object.freeze({ document, acceptSaved, acceptReload });
 }
 module.exports = { createDocumentModel };

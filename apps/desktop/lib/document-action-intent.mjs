@@ -5,7 +5,7 @@ export function canNavigatePaused(s){return s?.inputPaused===true&&s.syncLocked=
 // One explicit user action may wait for existing edits. This grants no file or
 // composition authority and never replays a request after an uncertain outcome.
 export function createActionIntent({context,changed=()=>{},report=()=>{},timeoutMs=5000}){
- let waiting=false;
+ let waiting=false, completion=null;
  const unsafe=(c,navigation=false)=>c.invalid||c.loading||c.nativeComposing||c.state?.composing||c.state?.compositionInvalid
    ||c.state?.historyPending||((c.state?.locked||c.state?.recoveryRecords?.length)&&!(navigation&&canNavigatePaused(c.state)));
  async function run(label,action,{navigation=false}={}){
@@ -15,6 +15,8 @@ export function createActionIntent({context,changed=()=>{},report=()=>{},timeout
   }
   report('');
   const controller=before.controller,source=before.state?.source,abort=new AbortController();let timer,expired=false;
+  let finish, confirmed=false;
+  completion=new Promise(resolve=>{finish=resolve;});
   waiting=true;changed();
   try{
    if(controller)await Promise.race([controller.idle({signal:abort.signal}),new Promise(resolve=>{timer=setTimeout(()=>{expired=true;resolve();},timeoutMs);})]);
@@ -22,8 +24,10 @@ export function createActionIntent({context,changed=()=>{},report=()=>{},timeout
    const now=context();
    if(now.controller!==controller||unsafe(now,navigation)||now.state?.source!==source
        ||(controller&&(now.state.pending||now.state.source!==now.state.confirmed.source)))return false;
-   return await action();
-  }finally{clearTimeout(timer);abort.abort();waiting=false;changed();}
+   const result=await action();
+   confirmed=result===true || result?.ok===true;
+   return result;
+  }finally{clearTimeout(timer);abort.abort();waiting=false;completion=null;finish(confirmed);changed();}
  }
- return {run,waiting:()=>waiting};
+ return {run,waiting:()=>waiting,settled:()=>completion || Promise.resolve(true)};
 }

@@ -1,6 +1,6 @@
 'use strict';
 // Main-confirmed models only; no renderer body, path, save receipt or history input.
-function createDraftBackups(store, notify = () => {}, attachmentsFor = () => []) {
+function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [], fileStore = store) {
   const entries = new Map();
   function status(document) {
     const e = entries.get(document); if (!e) return null;
@@ -11,7 +11,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [])
     const e = entries.get(document); if (!e || !e.pending) return;
     clearTimeout(e.timer); e.timer = null; e.pending = false; e.sequence++;
     try {
-      const result = store.save({ id: e.id, token: e.token, fingerprint: e.fingerprint, label: e.label, revision: document.revision, bytes: document.bytesForSave(), attachments: attachmentsFor(document) });
+      const result = e.store.save({ id: e.id, token: e.token, fingerprint: e.fingerprint, label: e.label, revision: document.revision, bytes: document.bytesForSave(), attachments: attachmentsFor(document) });
       e.result = result;
       if (result.ok) { e.confirmed = result; e.token = result.token; e.fingerprint = result.fingerprint; }
       else e.stopped = result.state === 'draft-unverified' || ['draft-conflict', 'EEXIST'].includes(result.code);
@@ -25,7 +25,8 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [])
     if (!e.timer) e.timer = setTimeout(() => flush(document), 800);
   }
   function attach(document, label, recovery, deferInitial = false) {
-    const e = { id: recovery && !recovery.warning ? recovery.id : store.newId(),
+    const target = recovery?.store || (deferInitial ? fileStore : store);
+    const e = { store:target, id: recovery && !recovery.warning ? recovery.id : target.newId(),
       token: recovery && !recovery.warning ? recovery.token : null, fingerprint: recovery && !recovery.warning ? recovery.identity : null, label, deferredInitial:deferInitial&&!recovery, sequence: 0, pending: false, timer: null };
     entries.set(document, e); if (!e.deferredInitial&&(document.text.length || recovery)) changed(document);
   }
@@ -37,7 +38,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [])
     if (e.stopped || (pending && !e.result?.ok)) return { ok: false, code: 'draft-name-unavailable' };
     e.deferredInitial=false;e.sequence++;
     try {
-      e.result = store.save({ id: e.id, token: e.token, fingerprint: e.fingerprint,
+      e.result = e.store.save({ id: e.id, token: e.token, fingerprint: e.fingerprint,
         label, revision: document.revision, bytes: document.bytesForSave(), attachments: attachmentsFor(document) });
       if (e.result.ok) {
         e.label = label; e.confirmed = e.result; e.token = e.result.token; e.fingerprint = e.result.fingerprint;
@@ -52,7 +53,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [])
     flush(document);
     if (e.pending || !e.result?.ok || e.confirmed?.revision !== document.revision) return false;
     try {
-      const recovered = store.recover(e.id);
+      const recovered = e.store.recover(e.id);
       if (recovered.ok && !recovered.warning && recovered.token === e.token
         && recovered.identity === e.fingerprint && recovered.revision === document.revision
         && recovered.label === e.label && recovered.bytes.equals(document.bytesForSave())
@@ -62,8 +63,28 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [])
     e.stopped = true; e.sequence++; notify(document, status(document));
     return false;
   }
+  function permitsOriginalWrite(document) {
+    if (verifyForClose(document)) return true;
+    const result = entries.get(document)?.result;
+    // The coordinated writer independently persists baseline and draft before exchange.
+    return result?.state === 'backup-failed'
+      && ['draft-capacity', 'draft-record-capacity'].includes(result.code);
+  }
+  function settleSaved(document, label) {
+    const entry = entries.get(document);
+    if (!entry || entry.stopped || document.dirty) return;
+    if (entry.token) {
+      if (!verifyForClose(document)) return;
+      const row = entry.store.list().drafts.find(row => row.id === entry.id);
+      if (!row?.manageToken || row.warning || !entry.store.manage(entry.id, 'offload', row.manageToken).ok) return;
+    }
+    clearTimeout(entry.timer);
+    attach(document, label, null, true);
+    entries.get(document).sequence = entry.sequence + 1;
+    notify(document, status(document));
+  }
   function release(document) { flush(document); entries.delete(document); }
-  return { retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, rename,
+  return { retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
     flushAll: () => { for (const doc of entries.keys()) flush(doc); },
     active: id => [...entries.values()].some(e => e.id === id) };
 }

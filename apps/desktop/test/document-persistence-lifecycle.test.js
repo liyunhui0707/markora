@@ -96,6 +96,17 @@ test('latest confirmed save remains protected even if a newer unknown transactio
  assert.equal(b.list().records.find(r=>r.id===id).manageToken,undefined);assert.equal(b.offload(id,'a'.repeat(64)).ok,false);
 });
 
+test('reserve a save for document 129 while retaining the latest verified version of every file',()=>{
+ const root=path.join(temp(),'versions'),store=createOriginalSave({root,binary:process.execPath});
+ const ids=Array.from({length:128},(_,i)=>version(root,i+1,{file:'/synthetic/'+i+'.md'}));
+ const before=fs.statSync(store.locate(ids[1]));
+ store.reserveSlot('/synthetic/129.md',[ids[0]]);
+ const state=store.list();assert.equal(state.capacity.records,127);
+ assert.equal(state.archived[0].id,ids[1]);assert.equal(fs.statSync(store.locate(ids[1])).ino,before.ino);
+ assert.equal(fs.readFileSync(path.join(store.locate(ids[1]),'draft.md'),'utf8'),'new');
+ assert.equal(state.records.some(r=>r.id===ids[0]),true);
+});
+
 test('production helper saves again after offloading at the 128-transaction ceiling',{skip:process.platform!=='darwin'||!process.env.DOCUMENT_NATIVE_SAVE_PRODUCTION_BINARY},async()=>{
  const {createSaveFolderFixture}=require('./helpers/save-folder-fixture.cjs'),{createDocumentFileStore}=require('../lib/document-file-store');
  const evidence=temp(),fixture=createSaveFolderFixture(evidence),file=path.join(fixture.dir,'Capacity.md'),root=path.join(temp(),'versions');

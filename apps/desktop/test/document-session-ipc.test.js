@@ -25,8 +25,8 @@ function fixture(options = {}) {
   return { root, file, service, document, manager, win, wc, frame, id, event, call, windows, notices };
 }
 test('only trusted main provisions sessions; exact channel allowlist, no paths or capabilities', () => {
-  const f = fixture(), handlers = new Map(); registerDocumentIpc({ handle: (c, h) => handlers.set(c, h) }, f.manager);
-  assert.deepEqual([...handlers.keys()], [CHANNEL]);
+  const f = fixture(), handlers = new Map(); registerDocumentIpc({ on: (c,h)=>handlers.set(c,h), handle: (c, h) => handlers.set(c, h) }, f.manager);
+  assert.deepEqual([...handlers.keys()], [CHANNEL,'document-demo:reconcile-file']);
   const listed = handlers.get(CHANNEL)(f.event, { operation: 'list' });
   assert.equal(listed.ok, true); assert.match(f.id, /^[a-f0-9-]{36}$/);
   assert.equal(listed.sessions[0].sessionId, f.id);

@@ -24,6 +24,8 @@ export function linkedFileMessage(file,stopped=false){
 
 export function originalSaveNotice(current){
  const o=current.originalSave,r=o?.receipt;
+ if(current.automaticSave && o?.localProvider && !o.lastConfirmed && !r && current.dirty)return '首次保存到 OneDrive 前，请按 ⌘S 确认本机恢复材料，随后自动保存。';
+ if(current.autoSaveError && !r?.code && !o?.stopped)return '自动保存已暂停（'+current.autoSaveError+'）。请按 ⌘S 重试或另存新文件。';
  if(r?.committed===false&&r.code==='metadata-copy-failed')return '未保存：无法完整保留文件属性，原文件未改写。当前草稿保留，可另存新文件。';
  if(r?.committed===false&&r.code==='unsupported-xattrs')return '未保存：文件带有当前不支持的扩展属性，原文件未改写。当前草稿保留，可另存新文件；请勿为保存而移除未知属性。';
  if(r?.committed===false&&r.code==='save-recovery-capacity')return '保存版本工作区已满。请打开“草稿”，将已确认的旧保存版本移入恢复归档，再保存；当前正文保留。';

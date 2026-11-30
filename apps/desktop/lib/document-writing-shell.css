@@ -21,6 +21,8 @@ body[data-document-viewer] ::selection {background:#cbdbc5}
 .sidebar-brand {display:flex;align-items:center;gap:12px;min-height:74px;padding:0 9px;font-size:16px}
 .brand-mark {display:flex;color:var(--accent);width:32px;height:36px;flex:none}
 body[data-document-viewer] .brand-mark svg {width:32px;height:36px;stroke-width:2.5}
+.brand-name {display:grid;gap:2px}
+#brand-version {font-size:10px;line-height:1.2;color:var(--muted);white-space:nowrap}
 .sidebar-brand strong {font-weight:600;letter-spacing:-.4px}
 #close-session-sidebar {margin-left:auto;border:0;background:transparent;font-size:23px;padding:4px 8px;color:var(--muted)}
 #sidebar-actions {display:flex;gap:7px;margin:3px 4px 17px}

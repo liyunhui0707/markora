@@ -38,8 +38,8 @@ function createDocumentService(options = {}) {
   }
 
   function openSnapshot(snapshot, options = {}) {
-    const { document, acceptSaved } = createDocumentModel({ filePath: snapshot.requestedPath, bytes: snapshot.bytes, identity: snapshot.identity });
-    sessions.set(document, { snapshot, acceptSaved, saving: false, state: 'not-submitted', committed: false,
+    const { document, acceptSaved, acceptReload } = createDocumentModel({ filePath: snapshot.requestedPath, bytes: snapshot.bytes, identity: snapshot.identity });
+    sessions.set(document, { snapshot, acceptSaved, acceptReload, saving: false, state: 'not-submitted', committed: false,
       pending: false, unverified: false, lastCode: null, syntheticTemporary: options.syntheticTemporary === true, copy: null });
     if (!document.encoding) return { ok: false, status: 'blocked', code: 'unsupported-encoding', document };
     if (options.parse !== undefined) {
@@ -269,14 +269,18 @@ function createDocumentService(options = {}) {
       ...(require('./document-onedrive-policy').oneDriveLayout(path.dirname(o.snapshot.filePath))?{localProvider:'onedrive'}:{}),
       receipt:o.receipt?{...o.receipt}:null,lastConfirmed:o.confirmed?{...o.confirmed}:null} : null;
   }
-  async function saveOriginal(document,{expectedRevision,isAuthorized}) {
+  async function saveOriginal(document,{expectedRevision,isAuthorized,background=false,protectedIds=[]}) {
     const s=sessions.get(document),o=s?.origin;
     if(!o||!originalWriter)return failure('original-save-unavailable');
     if(s.saving||o.stopped||s.unverified||s.pending||unresolvedCopy(s))return failure('unresolved-save-state');
     if(expectedRevision!==document.revision||document.blocked||!isAuthorized())return failure('save-authorization-expired');
     const bytes=document.bytesForSave(),text=document.text; s.saving=true;
-    const valid=()=>sessions.get(document)===s&&document.revision===expectedRevision&&document.bytesForSave().equals(bytes)&&isAuthorized();
+    // A background transaction owns immutable bytes. Later edits remain dirty
+    // against this saved text. File/binding identity is still checked on both sides.
+    const valid=()=>sessions.get(document)===s && s.origin===o && isAuthorized()
+      && (background || (document.revision===expectedRevision && document.bytesForSave().equals(bytes)));
     try {
+      originalWriter.reserveSlot?.(o.snapshot.filePath,protectedIds);
       const result=await store.replaceCoordinated(o.snapshot,bytes,{writer:originalWriter,revision:expectedRevision,isAuthorized:valid,attachments:attachmentsFor(document)});
       if(result.ok){try{if(!valid())throw Error();originalWriter.acknowledge(result.recordId,result);}catch{Object.assign(result,{ok:false,state:'save-unverified',code:'save-receipt-unconfirmed'});}}
       const {snapshot:_snapshot,identity:_identity,...receipt}=result;

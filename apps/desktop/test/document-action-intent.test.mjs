@@ -30,3 +30,14 @@ test('confirmed queue-pause navigation preserves recovery while Save and unknown
  assert.equal(await f.intent.run('保存',f.act),false);assert.equal(await f.intent.run('新建',f.act,{navigation:true}),true);assert.equal(f.c.state.recoveryRecords.length,1);
  f.c.state.syncLocked=true;assert.equal(await f.intent.run('新建',f.act,{navigation:true}),false);
 });
+
+test('quit can await an existing save exactly once and respects its cancellation',async()=>{
+ for(const accepted of [true,false]){
+  const f=fixture();
+  const action=f.intent.run('保存',()=>accepted);
+  const quitMayProceed=f.intent.settled();
+  f.settle();
+  assert.equal(await action,accepted);
+  assert.equal(await quitMayProceed,accepted);
+ }
+});

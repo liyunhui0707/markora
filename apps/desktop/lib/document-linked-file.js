@@ -24,6 +24,44 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
   if(s.origin&&['changed','missing'].includes(state))s.origin.stopped=true;
   return {ok:true};
  }
+ // Called only after the renderer has fenced composition, queued edits and source buffers.
+ function refreshBoundFile(document,parse,adoptImages){
+  const s=sessions.get(document),origin=s?.origin,base=origin?.snapshot;
+  if(!base || origin.stopped || s.saving || s.pending || s.unverified || document.blocked
+      || (s.copy && !s.copy.ok && s.copy.created!==false))return failure('unresolved-save-state');
+  let fresh;
+  const observe=(state,reason=null)=>{
+   s.linkedCheck={baseline:origin.snapshot,observation:{state,code:reason,checkedAt:Date.now()}};
+   if(state!=='unchanged')origin.stopped=true;
+  };
+  try{
+   const current=store.read(base.requestedPath);
+   if(current.filePath!==base.filePath){observe('changed');return failure('external-change');}
+   if(same(current.identity,base.identity) && current.bytes.equals(base.bytes)){
+    observe('unchanged');return {ok:true};
+   }
+   if(document.dirty || !document.bytesForSave().equals(base.bytes)){
+    observe('changed');return failure('external-change');
+   }
+   if(current.bytes.equals(base.bytes)){
+    origin.snapshot=current;
+    s.acceptSaved(document.text,current.identity);
+    observe('unchanged');
+    comparisons.delete(document);
+    return {ok:true};
+   }
+   fresh=openSnapshot(current,{parse});
+   if(!fresh.ok){observe('unavailable',fresh.code);return failure(fresh.code);}
+   adoptImages(fresh.document);
+   s.acceptReload(fresh.document,current.identity);
+   origin.snapshot=current;origin.receipt=null;
+   observe('unchanged');comparisons.delete(document);
+   return {ok:true,reloaded:true};
+  }catch(e){
+   const reason=code(e);observe(reason==='file-unavailable'?'missing':'unavailable',reason);
+   return failure(reason);
+  }finally{if(fresh?.document)closeDocument(fresh.document);}
+ }
  function openLinkedFile(document,parse){
   const base=target(sessions.get(document));if(!base)return failure('linked-file-unavailable');
   try{return openSnapshot(store.read(base.filePath),{parse});}catch(e){return failure(code(e));}
@@ -59,6 +97,6 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
   // Reveal only a freshly verified regular file at the already authorized path.
   try{return {ok:true,filePath:store.read(base.filePath).filePath};}catch(e){return failure(code(e));}
  }
- return {getLinkedFile,inspectLinkedFile,openLinkedFile,locateLinkedFile,navigationRecord,matchesLinkedFile,compareLinkedFile,openComparedFile};
+ return {getLinkedFile,refreshBoundFile,inspectLinkedFile,openLinkedFile,locateLinkedFile,navigationRecord,matchesLinkedFile,compareLinkedFile,openComparedFile};
 }
 module.exports={createLinkedFileAccess};

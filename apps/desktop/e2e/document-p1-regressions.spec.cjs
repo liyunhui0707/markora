@@ -550,12 +550,16 @@ test('writing V1 actual Enter, empty composition, middle split, Backspace and hi
   await select('#editor p:nth-of-type(2)','测试 English 中文😀'.length);
   await page.keyboard.press('Enter');await settled();await expect(page.locator('#editor p')).toHaveCount(3);
   const empty=(await snapshot(b)).snapshot;
-  await page.keyboard.press('Enter');await expect(page.locator('#status')).toContainText('unsafe-source-range');
-  expect((await snapshot(b)).snapshot).toEqual(empty);
+  await page.keyboard.press('Enter');await settled();
+  await expect(page.locator('#editor p')).toHaveCount(4);
+  expect((await snapshot(b)).snapshot.source).toBe(empty.source+'\n\n');
+  await page.keyboard.press('Backspace');await settled();
+  expect((await snapshot(b)).snapshot.source).toBe(empty.source);
   await page.keyboard.press('Backspace');await settled();expect((await snapshot(b)).snapshot.source).toBe(written);
   await selectDocument(page, a);await expect(page.locator('#editor h1')).toHaveText('合成标题😀');
   await select('#editor h1',2);await page.keyboard.press('Enter');
-  await expect(page.locator('#status')).toContainText('unsafe-source-range');expect((await snapshot(a)).snapshot).toEqual(originalA);
+  await settled();expect((await snapshot(a)).snapshot.source).toBe(originalA.source.replace('# 合成标题😀','# 合成\r\n\r\n标题😀'));
+  await page.keyboard.press('Meta+z');await settled();expect((await snapshot(a)).snapshot.source).toBe(originalA.source);
   await selectDocument(page, b);await expect(page.locator('#editor p')).toHaveCount(2);
   expect((await snapshot(b)).snapshot.source).toBe(written);
   await page.getByRole('button',{name:'Request save (denied)'}).click();await expect(page.locator('#status')).toContainText('coordination-required');
@@ -1187,6 +1191,64 @@ test('soft paragraph V1 edits source lines, refuses crossing and saves exact new
 });
 
 
+test('long Markdown paste into an empty draft keeps exact source and one undo step', async ({}, info) => {
+  await usingDemo(async ({ page, snapshot, select }) => {
+    await page.locator('#empty-new').click();
+    const id = await page.locator('#documents').inputValue();
+    const paste = value => page.locator('#editor .tiptap').evaluate((node, text) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', text);
+      data.setData('text/html', '<p>HTML clipboard alternative</p>');
+      node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    }, value);
+    const source = '# 项目说明\r\n\r\n' + '- English 与中文 😀\r\n'.repeat(310) + '\r\n结束。\r\n';
+    const current = async () => (await snapshot(id)).snapshot;
+    await page.locator('#editor p').click();
+    const shortTable = '方案比较\n\n| 名称 | 说明 |\n|---|---|\n| A | **简洁** |\n\n- 一个理由';
+    const tabularText = '方案比较\n名称\t说明\nA\t简洁\nB\t完整\n\n- 一个理由';
+    for (const sample of [tabularText, shortTable]) {
+      await paste(sample);
+      await expect.poll(async () => (await current()).source).toBe(sample);
+      if (sample === shortTable) await expect(page.locator('#editor td').first()).toHaveText('A');
+      await expect(page.locator('#editor li')).toContainText('一个理由');
+      await page.keyboard.press('Meta+z');
+      await expect.poll(async () => (await current()).source).toBe('');
+      await page.keyboard.press('Meta+Shift+z');
+      await expect.poll(async () => (await current()).source).toBe(sample);
+      await page.keyboard.press('Meta+z');
+      await expect.poll(async () => (await current()).source).toBe('');
+    }
+    await paste(source);
+    await expect.poll(async () => (await current()).source).toBe(source);
+    await expect(page.locator('#editor h1')).toHaveText('项目说明');
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async () => (await current()).source).toBe('');
+    await page.keyboard.press('Meta+Shift+z');
+    await expect.poll(async () => (await current()).source).toBe(source);
+    await select('#editor li:first-of-type p', 1);
+    const before = await current();
+    await paste(source);
+    await expect(page.locator('#viewer-edit-source')).toBeVisible();
+    expect((await current()).revision).toBe(before.revision);
+    expect((await current()).source).toBe(source);
+    await select('#editor .tiptap > p:last-of-type',1);
+    const insertion='左边\r\n\r\n## 插入标题\r\n\r\n'+'长文😀'.repeat(1200);
+    const updated=source.replace('结束。','结'+insertion+'束。');
+    await paste(insertion);
+    await expect.poll(async ()=>(await current()).source).toBe(updated);
+    await expect(page.locator('#editor h2')).toHaveText('插入标题');
+    await expect.poll(()=>page.locator('#editor .tiptap').evaluate(el=>{
+      const pos=el.editor.state.selection.$from;
+      return pos.parent.textContent.slice(pos.parentOffset);
+    })).toBe('束。');
+    await page.keyboard.press('Meta+z');
+    await expect.poll(async ()=>(await current()).source).toBe(source);
+    await page.keyboard.press('Meta+Shift+z');
+    await expect.poll(async ()=>(await current()).source).toBe(updated);
+
+  }, info, null, true);
+});
+
 test('paste V1 accepts plain clipboard text and preserves the original session', async ({}, info) => {
   const fixture = createHomeFixture('Writing-synthetic-E2E-'), target = path.join(fixture.dir, 'pasted.md');
   let written, receipt, originalFile, originalBytes;
@@ -1215,8 +1277,11 @@ test('paste V1 accepts plain clipboard text and preserves the original session',
     await page.keyboard.press('Meta+z'); await settled(); await expect(page.locator('#editor p:first-of-type')).toHaveText('First.');
     await page.keyboard.press('Meta+Shift+z'); await settled(); await expect(page.locator('#editor p:first-of-type')).toHaveText('First 中文😀.');
     const beforeReject = (await snapshot(copy)).snapshot;
-    await paste('one\n\n\ntwo'); await expect(page.locator('#viewer-status')).toContainText('没有截断内容');
-    expect((await snapshot(copy)).snapshot).toEqual(beforeReject);
+    await select('#editor p:first-of-type', 1);
+    await paste('one\n\n\ntwo');
+    await expect.poll(async ()=>(await snapshot(copy)).snapshot.source).toBe('Fone\n\n\ntwo'+beforeReject.source.slice(1));
+    await page.keyboard.press('Meta+z'); await settled();
+    expect((await snapshot(copy)).snapshot.source).toBe(beforeReject.source);
     await select('#editor p:last-of-type', 7); await page.keyboard.type(' next'); await settled();
     await page.keyboard.press('Enter'); await page.keyboard.type('Third.'); await settled();
     await page.keyboard.press('Meta+ArrowLeft'); await page.keyboard.press('Backspace'); await settled();
@@ -1248,12 +1313,14 @@ test('paste V1 accepts plain clipboard text and preserves the original session',
     await expect(page.locator('#test-copy-result')).toHaveText(last);
     await app.evaluate(() => { globalThis.pasteSaveCancel = true; });
     await create(); await expect(page.locator('#test-copy-operation')).toContainText('操作已取消');
-    await app.evaluate((_, filePath) => { globalThis.pasteSaveCancel = false; globalThis.pasteSaveTarget = filePath; }, path.join(root, 'not-supported.md'));
+    const hiddenDir = path.join(root, '.unsupported-export');
+    await fs.mkdir(hiddenDir);
+    await app.evaluate((_, filePath) => { globalThis.pasteSaveCancel = false; globalThis.pasteSaveTarget = filePath; }, path.join(hiddenDir, 'not-supported.md'));
     await create(); await expect(page.locator('#test-copy-operation')).toContainText('未创建文件');
     await expect(page.locator('#test-copy-operation')).toContainText('unsupported-copy-directory');
     await expect(page.locator('#test-copy-result')).toHaveText(last);
     expect((await fs.readFile(target)).equals(written)).toBe(true); expect((await fs.readFile(file)).equals(bytes)).toBe(true);
-    expect((await fs.readdir(root)).includes('not-supported.md')).toBe(false);
+    expect(await fs.readdir(hiddenDir)).toEqual([]);
     await expect(page.locator('#readonly-badge')).toHaveText('本地草稿');
     await page.screenshot({ path: info.outputPath('paste-save-feedback.png') });
   }, info, null, true, true, true);

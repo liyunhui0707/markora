@@ -68,7 +68,8 @@ app.whenReady().then(async () => {
   }
   if(originalWriter)app.on('will-quit',()=>originalWriter.cancelAll());
   const service = createDocumentService(testCopies ? { isolatedCreateRoot: process.cwd(), attachmentsFor: images.attachments, ...(originalWriter?{originalWriter}:{}), ...(writer ? { persistentWriter: writer.create } : {}) } : {}); // Never unsafeExperimentalRoot.
-  let draftStore = null, draftError = null;
+  let draftStore = null, fileDraftStore = null, draftError = null;
+  const useAutomaticFiles=product || process.argv.includes('--document-automatic-files');
   if (drafts) {
     try {
       const override = !product && process.argv.find(a => a.startsWith('--document-drafts-test-root='))?.split('=').slice(1).join('=');
@@ -76,7 +77,9 @@ app.whenReady().then(async () => {
       const draftRoot = override || path.join(parent, 'Markdown Vault Document Drafts');
       if (override && (app.isPackaged || !path.isAbsolute(override)
           || !fs.realpathSync(path.dirname(override)).startsWith(fs.realpathSync(os.tmpdir()) + path.sep))) throw Error('Invalid draft test root');
-      draftStore = require('./document-draft-store').createDraftStore(draftRoot);
+      const {createDraftStore}=require('./document-draft-store');
+      draftStore=createDraftStore(draftRoot);
+      if(useAutomaticFiles)fileDraftStore=createDraftStore(draftRoot+'-files');
     } catch { draftError = 'draft-directory-unavailable'; }
   }
   let recentFiles = null;
@@ -90,7 +93,8 @@ app.whenReady().then(async () => {
   }
   let temporaryNumber = 0;
   const openForWriting=!!originalWriter&&!!draftStore&&(product||(!app.isPackaged&&process.argv.includes('--document-writing-open')));
-  const manager = createDocumentSessions({ openForWriting, service, draftStore, recentFiles, images, nativeOpens,
+  const automaticFiles=openForWriting && !!fileDraftStore;
+  const manager = createDocumentSessions({ automaticFiles, openForWriting, service, draftStore, fileDraftStore, recentFiles, images, nativeOpens,
     confirmOriginalSave: originalWriter?async(win,file)=>{
       const provider=require('./document-onedrive-policy').oneDriveLayout(path.dirname(file));
       if(!provider)return true;
@@ -139,7 +143,7 @@ app.whenReady().then(async () => {
   if(readOnlyWindow){
     const command=(label,accelerator,action)=>({label,accelerator,click:()=>{if(!win.isDestroyed())win.webContents.send('document-demo:file-action',action);}});
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {role:'appMenu'},{label:'文件',submenu:[command('新建','CmdOrCtrl+N','new'),command('打开…','CmdOrCtrl+O','open'),
+      {role:'appMenu'},{label:'文件',submenu:[command('新建','CmdOrCtrl+N','new'),command('打开…','CmdOrCtrl+O','open'),...(automaticFiles?[command('新建临时草稿',undefined,'draft')]:[]),
         {type:'separator'},command('保存','CmdOrCtrl+S','save'),command('另存为…','CmdOrCtrl+Shift+S','save-as'),command('导出 Markdown 副本…',undefined,'export'),
         {type:'separator'},command('关闭当前文档','CmdOrCtrl+W','close'),{role:'close',label:'关闭窗口',accelerator:'CmdOrCtrl+Shift+W'}]},
       {label:'编辑',submenu:[command('撤销','CmdOrCtrl+Z','undo'),command('重做','CmdOrCtrl+Shift+Z','redo'),{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
@@ -160,7 +164,10 @@ app.whenReady().then(async () => {
     if (!opened.ok) throw Error('Synthetic fixture refused');
     manager.provision(win, opened.document, name);
   }
-  win.webContents.send('document-demo:ready', { readOnlyWindow, draftsEnabled: !!draftStore, draftError, openForWriting });
+  const metadata = require('../package.json');
+  const buildLabel = !app.isPackaged ? '开发版' : metadata.markoraChannel === 'release' ? '正式版' : '本机测试版';
+  win.webContents.send('document-demo:ready', { readOnlyWindow, draftsEnabled: !!draftStore, draftError, openForWriting, automaticFiles,
+    versionLabel: metadata.version + ' · ' + buildLabel });
 }).catch(() => { console.error('Document window startup failed'); app.exit(1); });
 app.on('window-all-closed', () => app.quit());
 

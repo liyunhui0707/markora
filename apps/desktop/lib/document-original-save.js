@@ -27,7 +27,7 @@ function createOriginalSave({root,binary,timeoutMs=15000}) {
   const buffer=Buffer.alloc(Number(before.size));let offset=0;while(offset<buffer.length){const n=fs.readSync(fd,buffer,offset,buffer.length-offset,offset);if(!n)fail('save-record-changed');offset+=n;}
   const text=buffer.toString('utf8'),after=fs.fstatSync(fd,{bigint:true}),named=fs.lstatSync(p,{bigint:true});if(named.ino!==before.ino||named.dev!==before.dev)fail('save-record-changed');if(after.ctimeNs!==before.ctimeNs||after.mtimeNs!==before.mtimeNs||after.size!==before.size)fail('save-record-changed');return JSON.parse(text);
  }finally{if(fd!==undefined)fs.closeSync(fd);}}
- function list(){try{verify();const names=fs.readdirSync(root).filter(n=>n!=='.DS_Store');if(names.length>128)fail('save-recovery-capacity');
+ function list(forReservation=false){try{verify();const names=fs.readdirSync(root).filter(n=>n!=='.DS_Store');if(names.length>128)fail('save-recovery-capacity');
   const records=names.map(recordId=>{try{const p=directory(recordId),request=json(path.join(p,'request.json'));let outcome;
    let accepted=false;try{outcome=json(path.join(p,'outcome.json'));const ack=json(path.join(p,'accepted.json'));accepted=ack.sha256===outcome.sha256&&ack.revision===outcome.revision;}catch{/* Missing/partial outcome remains unknown. */}
    return {id:recordId,label:path.basename(request.filePath||''),filePath:request.filePath,revision:request.revision,time:request.time,
@@ -35,7 +35,7 @@ function createOriginalSave({root,binary,timeoutMs=15000}) {
   }catch{return {id:recordId,label:'无法验证的保存记录',state:'save-outcome-unknown'};}}).sort((a,b)=>(b.time||0)-(a.time||0));
   let archived=[],archiveWarning=null;try{verifyArchive();archived=fs.readdirSync(archiveRoot).filter(n=>n!=='.DS_Store').map(recordId=>{try{const request=json(path.join(directory(recordId,archiveRoot),'request.json'));return {id:recordId,label:path.basename(request.filePath),revision:request.revision,time:request.time,externalStaging:fs.existsSync(path.join(directory(recordId,archiveRoot),'staging.json')),archived:true};}catch{return {id:recordId,label:'需要检查的归档',archived:true,warning:'archive-needs-attention'};}});}catch{archiveWarning='archive-unavailable';}
   const newest=new Map();for(const r of records)if(r.state==='saved-confirmed')newest.set(r.filePath,Math.max(newest.get(r.filePath)||0,r.time||0));for(const r of records){const first=(r.time||0)>=newest.get(r.filePath);
-   if(!first&&r.state==='saved-confirmed'&&!active.has(r.filePath)&&!archived.some(a=>a.id===r.id)){
+   if((!first||forReservation)&&r.state==='saved-confirmed'&&!active.has(r.filePath)&&!archived.some(a=>a.id===r.id)){
     try{r.manageToken=recordToken(r.id);}catch{/* Unsafe material stays visible, never movable. */}
    }
   }
@@ -49,8 +49,8 @@ function createOriginalSave({root,binary,timeoutMs=15000}) {
    if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.uid!==BigInt(process.getuid())||(s.mode&0o022n))fail('invalid-save-record');
    sum.update(n+':'+[s.dev,s.ino,s.mode,s.uid,s.gid,s.nlink,s.size,s.mtimeNs,s.ctimeNs].join(':'));}return sum.digest('hex');
  }
- function offload(recordId,expectedToken,protectedIds=[]){try{
-  const row=list().records.find(r=>r.id===recordId);
+ function offload(recordId,expectedToken,protectedIds=[],forReservation=false){try{
+  const row=list(forReservation).records.find(r=>r.id===recordId);
   if(!row?.manageToken||row.manageToken!==expectedToken||protectedIds.includes(recordId))fail('save-record-protected');
   const p=directory(recordId),before=id(fs.lstatSync(p,{bigint:true}));
   const check=()=>{verify();if(!same(id(fs.lstatSync(p,{bigint:true})),before)||active.has(row.filePath))fail('save-record-changed');};
@@ -122,6 +122,15 @@ function createOriginalSave({root,binary,timeoutMs=15000}) {
   const dir=fs.openSync(p,fs.constants.O_RDONLY|fs.constants.O_DIRECTORY|fs.constants.O_NOFOLLOW);try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}
  }
  function locateStaging(recordId){const p=locate(recordId),request=json(path.join(p,'request.json')),options={root,recordId,filePath:request.filePath};return locateStage(stageProof(p,recordId,request.filePath),options,json);}
- return {replace,list,locate,locateStaging,offload,acknowledge,cancelAll(){for(const child of children)child.kill('SIGKILL');}};
+ function reserveSlot(filePath,protectedIds){
+  // Existing offload validates all three preserved copies and the durable receipt.
+  // Moving the intact latest recovery for an inactive file preserves its identity and bytes.
+  verify();
+  if(fs.readdirSync(root).filter(name=>name!=='.DS_Store').length<128)return;
+  const rows=list(true).records.filter(row=>row.manageToken && !protectedIds.includes(row.id)).reverse();
+  const candidate=rows.find(row=>row.filePath===filePath) || rows[0];
+  if(candidate)offload(candidate.id,candidate.manageToken,protectedIds,true);
+ }
+ return {replace,list,locate,locateStaging,offload,reserveSlot,acknowledge,cancelAll(){for(const child of children)child.kill('SIGKILL');}};
 }
 module.exports={createOriginalSave};

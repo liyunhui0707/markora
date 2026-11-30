@@ -44,6 +44,13 @@ function positionedAutolinks(){
 }
 const parser = unified().use(remarkParse).use(remarkGfm).use(positionedAutolinks).use(remarkMath);
 const parse = createSourceParser(source => includeProtocolPrefixes(parser.parse(source),source));
+// Only literal paragraph text can use the plain-text paste path without losing Markdown syntax.
+export function isLiteralPasteParagraph(source) {
+  const {children} = parse(source);
+  const paragraph = children[0];
+  return children.length === 1 && paragraph.type === 'paragraph' && paragraph.children.length === 1
+    && paragraph.children[0].type === 'text' && paragraph.children[0].value === source;
+}
 const unsafe = () => ({ ok: false, code: 'unsafe-source-range' });
 const validText = s => typeof s === 'string' && !/[\0\r\n]/.test(s)
   && s.isWellFormed();
@@ -95,12 +102,26 @@ export function projectSource(source, spliceHint) {
     }
     return [from, boundary?.index ?? source.length];
   }
-  // One cursor slot over existing whitespace, not a CommonMark empty-paragraph node.
+  // Editing positions point into actual newline bytes between Markdown blocks.
   function emptyParagraph(at) {
     spans.push({ text: '', sourceFrom: at, sourceTo: at, bold: false,
       from: position + 1, to: position + 1, blockIndex: content.length, childIndex: 0 });
     blocks.push({from:position,to:position+2,sourceFrom:at,sourceTo:at});
     content.push({ type: 'paragraph', content: [] }); position += 2;
+  }
+  function blankSlots(end, trailing = false) {
+    const gap = lines(source.slice(previousEnd,end));
+    const leading = !content.length && !fm;
+    const pairs = Math.floor(gap.length / 2);
+    // Leave oversized whitespace runs bounded. The full projection and inverse
+    // checks still reject edits that would lose an unrepresented cursor slot.
+    const count = Math.min(32, pairs - (leading || trailing ? 0 : 1));
+    let at = previousEnd;
+    for (let i = 0; i < count; i++) {
+      if (leading) emptyParagraph(at);
+      at += gap[2*i].length + gap[2*i+1].length;
+      if (!leading) emptyParagraph(at);
+    }
   }
   function opaque(text,start) {
     if (!text) return;
@@ -150,9 +171,9 @@ export function projectSource(source, spliceHint) {
     };
     let structured=projectComplexContainer(node,source,position,content.length)||projectArticle(node,source,position,content.length)||projectWrappedQuote(node,source,position,content.length)||projectStructuredBlock(node,source,position,content.length)||projectTable(node,source,position,content.length)||projectImage(node,source,position);
     if(structured){
-      const gap=lines(source.slice(previousEnd,start));
-      if((!content.length&&!fm&&gap.length>=2)||(content.length&&gap.length>=4)){
-        emptyParagraph(!content.length?0:previousEnd+gap[0].length+gap[1].length);
+      const before = position;
+      blankSlots(start);
+      if(position !== before){
         structured=projectComplexContainer(node,source,position,content.length)||projectArticle(node,source,position,content.length)||projectWrappedQuote(node,source,position,content.length)||projectStructuredBlock(node,source,position,content.length)||projectTable(node,source,position,content.length)||projectImage(node,source,position);
       }
       blocks.push(structured.block);content.push(structured.doc);spans.push(...structured.spans);
@@ -160,12 +181,12 @@ export function projectSource(source, spliceHint) {
     }
     const list = projectSimpleList(node, source, position, content.length);
     if (list) {
-      const gap = lines(source.slice(previousEnd, start));
-      if ((!content.length && gap.length >= 2) || (content.length && gap.length >= 4)) {
-        emptyParagraph(!content.length ? 0 : previousEnd + gap[0].length + gap[1].length);
-        // The empty cursor slot shifts all ProseMirror positions by two.
-        for (const span of list.spans) { span.from += 2; span.to += 2; span.blockIndex++; }
-        for (const item of list.items) { item.from += 2; item.to += 2; }
+      const before = position;
+      blankSlots(start);
+      const shift = position - before;
+      if (shift) {
+        for (const span of list.spans) { span.from += shift; span.to += shift; span.blockIndex=content.length; }
+        for (const item of list.items) { item.from += shift; item.to += shift; }
       }
       blocks.push({from:position,to:position+list.size,sourceFrom:start,sourceTo:end,items:list.items});
       content.push(list.doc); spans.push(...list.spans); position += list.size; previousEnd=end; continue;
@@ -219,10 +240,7 @@ export function projectSource(source, spliceHint) {
         start = a; end = b; parts[0] = { ...parts[0], sourceFrom: a, sourceTo: b, text: source.slice(a, b) };
       }
     }
-    const gap = lines(source.slice(previousEnd, start));
-    if ((!content.length && !fm && gap.length >= 2) || (content.length && gap.length >= 4)) {
-      emptyParagraph(!content.length ? 0 : previousEnd + gap[0].length + gap[1].length);
-    }
+    blankSlots(start);
     previousEnd = end;
     if (!supported || !parts.length) {
       const extra=projectExtended(node,source,position,definitions);
@@ -250,12 +268,11 @@ export function projectSource(source, spliceHint) {
     blocks.push({from:position,to:position+offset+2,sourceFrom:start,sourceTo:end});
     content.push(block); position += offset + 2;
   }
-  const tail = lines(source.slice(previousEnd));
-  if (content.length && tail.length >= 2) emptyParagraph(previousEnd + tail[0].length + tail[1].length);
   if (!content.length) {
-    if (source === '' || /^(?:\r\n|\n|\r)$/.test(source)) emptyParagraph(0);
-    else content.push({ type: 'paragraph', content: [] }); // Ambiguous blank-only input remains non-editable.
+    if (source === '' || lines(source).length) emptyParagraph(0);
+    else content.push({ type: 'paragraph', content: [] });
   }
+  blankSlots(source.length,true);
   return { doc: { type: 'doc', content }, spans, blocks, ...(extended.length?{extended}:{}), ...(regions.length?{regions}:{}) };
 }
 
@@ -274,7 +291,7 @@ function paragraphEdit(source, projection, change, verify = true, paragraphSepar
   let a, b, text, inverse, selection;
   if (insert === '\n\n' && from === to) {
     const span = spans.find(s => from >= s.from && from <= s.to);
-    if (!span || !span.text || splits(span.text, from - span.from)) return null;
+    if (!span || splits(span.text, from - span.from)) return null;
     const offset = from - span.from, left = span.text.slice(0, offset), right = span.text.slice(offset);
     const paragraph = value => ({ type: 'paragraph', content: value ? [{ type: 'text', text: value }] : [] });
     expected.content.splice(span.blockIndex, 1, paragraph(left), paragraph(right));
@@ -282,8 +299,9 @@ function paragraphEdit(source, projection, change, verify = true, paragraphSepar
     inverse = { from, to: from + 2, insert: '' }; selection = from + 2;
   } else if (insert === '' && to === from + 2) {
     const left = spans.find(s => s.to === from), right = spans.find(s => s.from === to);
-    if (!left || !right || right.blockIndex !== left.blockIndex + 1 || (!left.text && !right.text)
-        || source.slice(left.sourceTo, right.sourceFrom) !== delimiter) return null;
+    if (!left || !right || right.blockIndex !== left.blockIndex + 1) return null;
+    const gap = source.slice(left.sourceTo,right.sourceFrom);
+    if (!['\n\n','\r\n\r\n','\r\r'].includes(gap) || (paragraphSeparator !== null && gap !== paragraphSeparator)) return null;
     const merged = left.text + right.text;
     expected.content.splice(left.blockIndex, 2, { type: 'paragraph', content: merged ? [{ type: 'text', text: merged }] : [] });
     a = left.sourceTo; b = right.sourceFrom; text = '';

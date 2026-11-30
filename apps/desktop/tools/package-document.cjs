@@ -15,7 +15,7 @@ function command(binary,args){const r=spawnSync(binary,args,{encoding:'utf8',tim
 function argumentsFor(argv){
  const options={zip:false,signed:false,out:path.join(root,'dist')};
  for(let i=0;i<argv.length;i++){
-  const a=argv[i];if(a==='--zip')options.zip=true;else if(a==='--signed')options.signed=true;
+  const a=argv[i];if(a==='--zip')options.zip=true;else if(a==='--signed')options.signed=true;else if(a==='--release-build')options.releaseBuild=true;
   else if(a==='--out'||a==='--electron-zip-dir'){if(!argv[i+1]||!path.isAbsolute(argv[i+1]))throw Error(a+' requires an absolute path');options[a==='--out'?'out':'electronZipDir']=argv[++i];}
   else throw Error('Unknown packaging argument: '+a);
  }
@@ -33,7 +33,7 @@ async function packageDocument(argv){
  const helper=root+'/build/document-save';assert(fs.statSync(helper).isFile());const helperBefore=sha(helper);
  const probe=spawnSync(helper,[],{input:'{"testPoint":"before-swap"}\n',encoding:'utf8'});assert.equal(probe.status,64,'Never package a test helper');
  opts.afterCopy=[async({buildPath:build})=>{
-  const metadata={name:pkg.name,version:pkg.version,description:pkg.description,main:'document-app-main.js',license:pkg.license,
+  const metadata={name:pkg.name,version:pkg.version,markoraChannel:cli.releaseBuild?'release':'local',description:pkg.description,main:'document-app-main.js',license:pkg.license,
    dependencies:Object.fromEntries(Object.entries(pkg.dependencies).filter(([n])=>!n.startsWith('@toast-ui/')))};
   fs.writeFileSync(path.join(build,'package.json'),JSON.stringify(metadata,null,2)+'\n');
   fs.copyFileSync(path.join(root,'../../LICENSE'),path.join(build,'LICENSE'));
