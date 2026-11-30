@@ -288,8 +288,9 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       if(result.ok){
         if(mode==='save-as'&&service.getOriginalState?.(s.document)?.filePath===result.filePath){
           s.label=path.basename(result.filePath);s.fileDocument=true;s.originalSaveAccepted=null;
-          backups?.settleSaved(s.document,s.label);
           enableAutomatic(id,s);
+          if(s.automatic) backups?.settleSaved(s.document,s.label);
+          else backups?.rename(s.document,s.label);
         }
         rememberLinked(s.document);
       }
@@ -394,7 +395,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
         if(!authorized())return failure('save-authorization-expired');s.originalSaveAccepted=origin.filePath;
       }
       const result=await service.saveOriginal(s.document,{expectedRevision:payload.expectedRevision,isAuthorized:authorized,protectedIds:protectedSaveRecords()});
-      if(result.ok&&authorized()){s.autoError=null;rememberLinked(s.document);backups?.settleSaved(s.document,s.label);}
+      if(result.ok&&authorized()){s.autoError=null;rememberLinked(s.document);if(s.automatic)backups?.settleSaved(s.document,s.label);}
       return authorized()?{...result,snapshot:snapshot(id,s)}:failure('save-outcome-unknown');
     }catch{return {ok:false,code:'save-outcome-unknown',...(authorized()?{snapshot:snapshot(id,s)}:{})};}
     finally{s.copying=false;}

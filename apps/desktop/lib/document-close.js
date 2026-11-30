@@ -44,7 +44,7 @@ async function closeDocumentSession({ id, session: s, revision, authorized, serv
       }
       if (accepted !== 'save' && (s.document.text.length || s.document.revision) && !backups?.verifyForClose(s.document)) return fail('close-backup-unverified');
     }
-    if (unchangedFile) backups?.settleSaved?.(s.document, s.label);
+    if (unchangedFile && s.automatic) backups?.settleSaved?.(s.document, s.label);
     const result = service.close(s.document);
     if (!result.ok) return fail(result.code);
     const receipt = reply({ ok: true });
