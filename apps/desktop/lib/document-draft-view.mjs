@@ -97,7 +97,9 @@ export function createDraftView({ api, byId, context, restore }) {
       if (!result.ok) { status.dataset.tone = 'error'; status.textContent = `无法读取本地草稿：${result.code}。已有记录保留，暂停整理。`; return; }
       const c = result.capacity;
       byId('draft-empty').hidden = result.drafts.length > 0;
-      status.textContent = `待恢复 ${result.drafts.length} / ${c?.limit ?? 32} 份，已归档 ${result.archived?.length ?? 0} 份。`
+      status.textContent = (result.fileCapacity
+        ? `临时草稿 ${c.active} / ${c.limit} 份，关联文件恢复记录 ${result.fileCapacity.active} / ${result.fileCapacity.limit} 份，已归档 ${result.archived.length} 份。`
+        : `待恢复 ${result.drafts.length} / ${c?.limit ?? 32} 份，已归档 ${result.archived?.length ?? 0} 份。`)
         + (c ? ` 本地记录 ${c.records} / ${c.maxRecords}。` : '')
         + (c?.records >= c?.maxRecords ? ' 工作区记录已满，请将闲置草稿移入恢复归档，再继续备份。' : c?.active >= c?.limit ? ' 待恢复名额已满，可归档不再使用的草稿。' : '')
         + (result.archiveWarning ? ' 恢复归档区暂不可用，现有材料保留。' : '')
@@ -144,7 +146,7 @@ export function createDraftView({ api, byId, context, restore }) {
     byId('draft-recovery-panel').hidden = !(enabled || data.draftError);
     if (data.draftError) byId('draft-recovery-status').textContent = '本地草稿不可用，当前写作仍仅在内存中。请另存新文件。';
     if (enabled) {
-      byId('temporary-notice').textContent = '未存为文件 — 已确认正文会备份到本机应用私有目录。请查看备份状态；尚未确认的输入、Undo 历史与输入恢复记录不保证跨退出保留。另存新文件才会生成 Markdown 文件，后续编辑不会自动更新它。支持最多 32 段纯文本粘贴。';
+      byId('temporary-notice').textContent = '未存为文件 — 已确认正文会备份到本机应用私有目录。请查看备份状态；尚未确认的输入、Undo 历史与输入恢复记录不保证跨退出保留。另存新文件后可在 Finder 中找到。';
       void refresh();
     }
   } };

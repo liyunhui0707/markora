@@ -42,6 +42,7 @@ import { createLinkView } from './document-link-view.mjs';
 
 const api = window.documentDemo, byId = id => document.getElementById(id);
 let controller = null, editor = null, resetting = false, loading = false, selected = null, closingWindow=false;
+let automaticFiles = false;
 let switching = false, switchEpoch = 0, pendingSession = null, failedSession = null, navigationError = '';
 const drafts = new Map(), lifecycles = new Map();
 const fileIntent=createActionIntent({context:()=>({controller,state:controller?.state(),loading,invalid:activeInvalid(),nativeComposing:editor?.view.composing}),changed:()=>{if(controller)render(controller.state());},report:message=>{byId('workflow-status').textContent=message;}});
@@ -161,7 +162,7 @@ const linkedFileView=createLinkedFileView({api,byId,context:()=>({controller,sel
 const comparisonView=createFileComparisonView({api,byId,context:()=>({controller,selected,loading,invalid:activeInvalid()}),
   busy:value=>{loading=value;},rerender:()=>{if(controller)render(controller.state());},
   open:request=>openDocument(false,false,null,null,null,null,null,request),focus:()=>{if(editor?.isEditable)editor.view.focus();}});
-const originalSaveView = createOriginalSaveView({api,byId,
+const originalSaveView = createOriginalSaveView({api,byId,adoptReload:adoptDiskVersion,
   context:()=>({controller,selected,loading,coordinate:true,invalid:activeInvalid()}),busy:value=>{loading=value;},
   rerender:()=>{if(controller)render(controller.state());},focus:()=>{if(editor?.isEditable)editor.view.focus();}});
 const closeView = createCloseView({ api, byId,run:(label,action)=>fileIntent.run(label,action),
@@ -218,14 +219,14 @@ function render(s) {
     byId('document-info').querySelector('summary').title = current.label;
     byId('readonly-badge').textContent = filePresentation(current,s).label;
     byId('readonly-badge').title = temporary ? '本地备份与另存文件是不同状态，请查看旁边的备份提示。' : '原文只读；编辑副本可通过保存按钮写回支持的本地文件。';
-    byId('document-info-note').textContent = temporary ? (current.originalSave?.available ? '已关联文件。保存需点击保存；磁盘检查和打开磁盘版在详情中。另存新文件不会覆盖已有目标。' : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? 'Limited writing. Test copies are disposable; this document remains Not saved.' : 'Limited paragraph writing. No save or export is available.') : '原文件只读。暂不支持的 Markdown 格式按原文显示。';
+    byId('document-info-note').textContent = temporary ? (current.originalSave?.available ? (current.automaticSave?'正文自动保存。磁盘变化时自动核对；发生冲突可在详情中比较版本。':'已关联文件。点击保存写回文件。') : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? 'Limited writing. Test copies are disposable; this document remains Not saved.' : 'Limited paragraph writing. No save or export is available.') : '原文件只读。暂不支持的 Markdown 格式按原文显示。';
     byId('temporary-notice').hidden = !temporary;
     byId('documents').hidden = byId('documents').options.length < 2;
     document.title = fileWindowTitle(current);
     if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus('');
     else if (navigationError || activeInvalid() || s.locked) viewerStatus('Editing unavailable: ' + (navigationError || lifecycleCode(selected) || s.code) + '. Retained input copies remain in this window.', true);
     else if (['unsafe-source-range','unsafe-format-range'].includes(s.code)) viewerStatus('此处暂不支持可视化修改。内容已保留，可在源码中编辑。', true, true);
-    else if (s.code === 'memory-edited') viewerStatus(current.originalSave?.available ? '修改保留在草稿中，点击保存后写回文件。' : '修改保留在当前草稿中，原文件未改写。');
+    else if (s.code === 'memory-edited') viewerStatus(current.automaticSave ? '正文修改会自动保存。' : current.originalSave?.available ? '修改保留在草稿中，点击保存后写回文件。' : '修改保留在当前草稿中，原文件未改写。');
   }
   byId('composition-status').hidden = !s.composing || readOnlyWindow;
   inputPressure.sync(); draftView.render(s); testCopyView.render(s); originalSaveView.render(s); linkedFileView.render();comparisonView.render(); copyActionsView.render(); renderCompositionCopies(s); writingShell.sync(); recentView.sync(); nameView.sync(); formatView.sync();tableView.sync(); linkView.sync();imageView.sync(); imagePreviews.sync(); findView.sync(); closeView.sync(); nativeOpenView.sync(); accessibility.sync(); show();
@@ -244,6 +245,18 @@ function resetSource(source, selection) {
       ? TextSelection.create(doc, from, to) : TextSelection.near(doc.resolve(from));
     editor.view.dispatch(editor.state.tr.setSelection(next));
   } finally { resetting = false; }
+}
+async function pasteDocument(text, caret) {
+  const active = controller;
+  const applied = await active.applySource(text).catch(() => false);
+  if (active !== controller || activeInvalid()) return;
+  if (!applied) {
+    viewerStatus('长文粘贴未确认。请先检查当前草稿，再决定是否重新粘贴。', true);
+    return;
+  }
+  const view = editor.view;
+  view.dispatch(view.state.tr.setSelection(caret === undefined ? TextSelection.atEnd(view.state.doc) : TextSelection.near(view.state.doc.resolve(caret), -1)).scrollIntoView());
+  viewerStatus('已粘贴 Markdown，可撤销。');
 }
 async function history(operation) {
   const active = controller;
@@ -275,7 +288,7 @@ function finishCompositionForPointer(view, event) {
   view.dom.blur();
   return false; // Keep the normal pointer selection/focus behavior.
 }
-function install(snapshot) {
+function install(snapshot, selection = { from: 1, to: 1 }) {
   presentation.clear();
   if (lifecycles.has(snapshot.sessionId)) throw Error('Blocked session');
   projectSource(snapshot.source); // Validate before changing the active identity.
@@ -337,7 +350,7 @@ function install(snapshot) {
           }
           return false;
         },
-        paste: (view, event) => imagePaste.paste(event)||pastePlainText(view, event, { state: controller?.state(),
+        paste: (view, event) => imagePaste.paste(event)||pastePlainText(view, event, { state: controller?.state(), pasteDocument,
           blocked: activeInvalid() || loading || readOnlyDocument(), report: viewerStatus }),
         drop: (view, event) => dropImage(view,event,{paste:imagePaste,state:controller?.state(),blocked:activeInvalid()||loading||readOnlyDocument(),report:viewerStatus}),
         compositionstart: () => { if (activeInvalid()) return true; controller.beginComposition(); return false; },
@@ -363,7 +376,7 @@ function install(snapshot) {
       onTransaction: () => queueMicrotask(() => findView.sync()),
       onSelectionUpdate: () => {formatView.sync();tableView.sync();linkView.sync();imageView.sync();},
       onUpdate: ({ transaction }) => { if (!resetting) controller.accept(transaction); } });
-  } else resetSource(snapshot.source, { from: 1, to: 1 });
+  } else resetSource(snapshot.source, selection);
   render(controller.state());
 }
 async function load() {
@@ -491,11 +504,11 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
   viewerStatus(editingCopy ? '正在创建独立编辑副本…' : temporary ? '正在新建草稿…' : '正在打开…');
   let candidate = null, reused = false;
   try {
-    const r = await (comparedRequest ? api.editComparedFile({sessionId:comparedRequest.sessionId,expectedRevision:comparedRequest.expectedRevision,comparisonToken:comparedRequest.comparisonToken}) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary ? api.newTemporary() : api.openFile());
+    const r = await (comparedRequest ? api.editComparedFile({sessionId:comparedRequest.sessionId,expectedRevision:comparedRequest.expectedRevision,comparisonToken:comparedRequest.comparisonToken}) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary === 'file' ? api.newFile() : temporary ? api.newTemporary() : api.openFile());
     if (epoch !== switchEpoch) return;
     if ((confirmedCopy && lifecycles.has(confirmedCopy.sessionId)) || (linkedRequest && lifecycles.has(linkedRequest.sessionId)) || (comparedRequest&&lifecycles.has(comparedRequest.sessionId))) throw Error('Source session invalidated');
     if (!r.ok) {
-      const messages = { 'recent-file-unavailable': '最近文档已变化、被移动或无法验证，请通过「打开…」重新选择。', 'recents-unavailable': '最近列表暂不可用，请通过「打开…」选择文件。', 'confirmed-copy-unavailable': '文件已移动、被修改或无法验证，请通过「打开…」重新选择检查。', 'copy-action-unknown': '打开结果尚未确认，请勿重复操作；当前草稿与文件回执仍保留。', 'draft-already-open': '该草稿已在当前窗口打开。', 'draft-unreadable': '草稿无法验证，原记录已保留。', 'draft-read-failed': '草稿读取失败，原记录已保留。', 'draft-unavailable': '草稿已不可用。', 'open-cancelled': '已取消打开。', 'file-unavailable': '所选文件已不存在。',
+      const messages = { 'create-cancelled':'已取消新建。', 'EEXIST':'文件名已存在，请选择其他名称。', 'recent-file-unavailable': '最近文档已变化、被移动或无法验证，请通过「打开…」重新选择。', 'recents-unavailable': '最近列表暂不可用，请通过「打开…」选择文件。', 'confirmed-copy-unavailable': '文件已移动、被修改或无法验证，请通过「打开…」重新选择检查。', 'copy-action-unknown': '打开结果尚未确认，请勿重复操作；当前草稿与文件回执仍保留。', 'draft-already-open': '该草稿已在当前窗口打开。', 'draft-unreadable': '草稿无法验证，原记录已保留。', 'draft-read-failed': '草稿读取失败，原记录已保留。', 'draft-unavailable': '草稿已不可用。', 'open-cancelled': '已取消打开。', 'file-unavailable': '所选文件已不存在。',
         'read-failed': '无法读取所选文件。', 'unsupported-encoding': '目前仅支持 UTF-8 Markdown。',
         'unsupported-size': '文件超过 2 MiB 上限，无法打开。', 'parse-failed': '无法解析此文档。', 'unsupported-length': '正文超过 524,288 个 UTF-16 单元。',
         'unsupported-path': '请选择一个受支持的 .md 文件。', 'unsupported-file': '请选择普通文件，符号链接暂不支持。',
@@ -531,7 +544,7 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
       }
       catch { /* Old authority cannot grant write access; main will revoke it on close. */ }
     }
-    viewerStatus(comparedRequest?'已单独打开磁盘新版，可直接编辑；原来的修改和撤销历史保留。':r.openedForWriting===true?'已打开，可直接写作。原文件仅在明确保存时更新。':linkedRequest?'已单独打开磁盘版，原文与草稿保留。需要编辑此版本，请创建编辑副本。':draftId ? (r.recovered?.warning ? '已恢复较早的可验证草稿，较新记录无法确认且已保留。撤销历史从此处重新开始；当前为独立草稿。' : '已恢复本地草稿为独立副本。撤销历史从此处重新开始；当前为独立草稿。') : editingCopy ? '已创建独立编辑副本，原文件保持只读；磁盘上的后续变化不会自动导入。' : temporary ? '草稿已就绪。另存新文件后才能在 Finder 中找到。' : '原文只读；点击「编辑副本」开始修改。');
+    viewerStatus(comparedRequest?'已单独打开磁盘新版，可直接编辑；原来的修改和撤销历史保留。':candidate.automaticSave?'已关联文件，正文修改会自动保存。':r.openedForWriting===true?'已打开，可直接写作。保存后更新原文件。':linkedRequest?'已单独打开磁盘版，原文与草稿保留。需要编辑此版本，请创建编辑副本。':draftId ? (r.recovered?.warning ? '已恢复较早的可验证草稿，较新记录无法确认且已保留。撤销历史从此处重新开始；当前为独立草稿。' : '已恢复本地草稿为独立副本。撤销历史从此处重新开始；当前为独立草稿。') : editingCopy ? '已创建独立编辑副本，原文件保持只读；磁盘上的后续变化不会自动导入。' : temporary ? '草稿已就绪。另存新文件后才能在 Finder 中找到。' : '原文只读；点击「编辑副本」开始修改。');
     return { ok: true };
   } catch {
     if (!reused && candidate && selected !== candidate.sessionId) {
@@ -565,7 +578,7 @@ const saveCurrent=()=>{
 byId('save-original').onclick=saveCurrent;
 byId('create-test-copy').onclick=()=>{byId('file-actions').open=false;return fileIntent.run('另存',()=>testCopyView.create('save-as'));};
 byId('export-copy').onclick=()=>{byId('file-actions').open=false;return fileIntent.run('导出',()=>testCopyView.create('export'));};
-byId('new-temporary').onclick=()=>fileIntent.run('新建',()=>openDocument(true),{navigation:true});
+byId('new-temporary').onclick=()=>fileIntent.run('新建',()=>openDocument(automaticFiles?'file':true),{navigation:true});
 byId('open-file').onclick=()=>fileIntent.run('打开文档',openReadOnly,{navigation:true});
 byId('empty-open').onclick=byId('open-file').onclick;
 byId('file-actions-toggle').onpointerdown=event=>{if(editor?.view.composing||controller?.state().composing)event.preventDefault();};
@@ -584,6 +597,7 @@ api.onFileAction?.(action=>{
   if(action==='close'&&dismissPassivePanels(byId))return;
   if(['new','open','save-as','export'].includes(action))dismissPassivePanels(byId);
   if(document.querySelector('dialog[open]'))return;
+  if(action==='draft')void fileIntent.run('临时草稿',()=>openDocument(true),{navigation:true});
   if(action==='new')void byId('new-temporary').onclick();
   if(action==='open')void byId('open-file').onclick();
   if(action==='save-as'||action==='export')void fileIntent.run(action==='export'?'导出':'另存',()=>testCopyView.create(action));
@@ -592,11 +606,12 @@ api.onFileAction?.(action=>{
 });
 api.onWindowCloseRequest?.(async()=>{
   if(closingWindow)return;
-  if(sourceView.isOpen()){sourceView.close();if(sourceView.isOpen())return;}
-  dismissPassivePanels(byId);
-  if(document.querySelector('dialog[open]')){viewerStatus('请先完成或取消当前对话框，再关闭窗口。',true);return;}
   closingWindow=true;
   try{
+    if(fileIntent.waiting() && !await fileIntent.settled())return;
+    if(sourceView.isOpen()){sourceView.close();if(sourceView.isOpen())return;}
+    dismissPassivePanels(byId);
+    if(document.querySelector('dialog[open]')){viewerStatus('请先完成或取消当前对话框，再关闭窗口。',true);return;}
     while(controller){if(!await fileIntent.run('关闭文档',()=>closeView.close()))return;}
     const result=await api.finishWindowClose();if(!result?.ok)viewerStatus('还有未完成的文档操作，窗口保持打开。',true);
   }finally{closingWindow=false;}
@@ -608,10 +623,46 @@ window.addEventListener('keydown', event => {
     event.preventDefault(); void fileIntent.run('打开文档',openReadOnly,{navigation:true});
   }
 });
+// File notifications contain no paths or editor writes. Reconcile synchronously only
+// at a settled input boundary so a keystroke cannot race adoption of a disk version.
+let checkTimer;
+function checkCurrentFile() {
+  clearTimeout(checkTimer);
+  const s=controller?.state();
+  if(!s?.confirmed.automaticSave)return;
+  if(loading || switching || closingWindow || activeInvalid() || fileIntent.waiting()
+      || s.locked || s.pending || s.historyPending || s.composing || editor?.view.composing
+      || s.compositionInvalid || s.recoveryRecords.length || s.source!==s.confirmed.source
+      || sourceView.isOpen() || document.querySelector('dialog[open]')){
+    return;
+  }
+  const result=api.reconcileFile({sessionId:selected,expectedRevision:s.confirmed.revision});
+  const next=result?.snapshot;
+  if(!result.ok || next?.sessionId!==selected)return;
+  if(next.revision===s.confirmed.revision && next.source===s.source)controller.refresh(result);
+  else if(next.revision===s.confirmed.revision+1 && !next.dirty){
+    adoptDiskVersion(next);
+  }
+}
+function adoptDiskVersion(next){
+  const scroller=byId('document-scroll'),top=scroller.scrollTop;
+  install(next,{from:editor.state.selection.from,to:editor.state.selection.to});
+  scroller.scrollTop=top;
+}
+function queueFileCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(checkCurrentFile,60);}
+api.onFileUpdate?.(id=>{if(id===selected)queueFileCheck();});
+window.addEventListener('focus',queueFileCheck);
 api.onReady(data => {
+  automaticFiles=data?.automaticFiles===true;
+  if(automaticFiles){
+    byId('empty-new').textContent='新建 Markdown';
+    document.querySelector('.welcome-note').textContent='新建时选择保存位置。正文修改会自动写入文件。';
+    setInterval(checkCurrentFile,5000);
+  }
   readOnlyWindow = data?.readOnlyWindow === true;
   if (readOnlyWindow) draftView.configure(data);
   if (readOnlyWindow) {
+    byId('brand-version').textContent = data.versionLabel;
     document.body.dataset.documentViewer = 'true'; document.body.dataset.documentState = 'empty';
     byId('document-header').hidden = false; byId('empty-state').hidden = false; byId('empty-open').disabled = false;
     byId('writing-actions').hidden = false; byId('new-temporary').disabled = false;

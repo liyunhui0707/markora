@@ -37,12 +37,12 @@ test('export preserves binding and unsaved state; subsequent Save updates the or
  assert.equal(fs.readFileSync(path.join(f.root,'Current.md'),'utf8'),f.document.text);
  assert.equal(fs.readFileSync(path.join(f.root,'Export.md'),'utf8'),exported);
 });
-async function closing({bound=false,revision=0,text='',decision=true,saveResult={ok:true}}={}){
+async function closing({bound=false,revision=0,text='',decision=true,bindOnSave=true,saveResult={ok:true}}={}){
  let confirmations=0,saves=0,invalidated=false;
  const doc={revision,dirty:!bound,text};
  const result=await closeDocumentSession({id:'a',session:{document:doc,temporary:true,fileDocument:bound},revision,authorized:()=>true,
  service:{getSaveState:()=>({ok:true}),getCopyState:()=>({ok:true,created:false}),getOriginalState:()=>bound?{available:true,stopped:false}:null,inspectLinkedFile(){},getLinkedFile:()=>bound?{checked:{state:'unchanged'}}:null,close:()=>({ok:true})},
- backups:{status:()=>({state:bound?'backed-up':'not-backed-up'}),verifyForClose:()=>true},confirm:async()=>{confirmations++;return decision;},save:async()=>{saves++;return saveResult;},invalidate:()=>{invalidated=true;},snapshot:()=>({})});
+ backups:{status:()=>({state:bound?'backed-up':'not-backed-up'}),verifyForClose:()=>true},confirm:async()=>{confirmations++;return decision;},save:async()=>{saves++;if(saveResult.ok && bindOnSave){bound=true;doc.dirty=false;}return saveResult;},invalidate:()=>{invalidated=true;},snapshot:()=>({})});
  return {result,confirmations,saves,invalidated};
 }
 test('already-saved edited file and untouched empty draft close without a dialog',async()=>{
@@ -52,5 +52,7 @@ test('Save and Close never closes after cancelled or failed Save',async()=>{
  for(const saveResult of [{ok:false,code:'create-cancelled'},{ok:false,code:'metadata-copy-failed'}]){
   const r=await closing({revision:1,text:'Unsaved',decision:'save',saveResult});assert.equal(r.saves,1);assert.equal(r.result.ok,false);assert.equal(r.invalidated,false);
  }
+ const noBinding=await closing({revision:1,text:'Unsaved',decision:'save',bindOnSave:false});
+ assert.equal(noBinding.result.code,'close-save-unverified');assert.equal(noBinding.invalidated,false);
  const r=await closing({revision:1,text:'Unsaved',decision:'save'});assert.equal(r.saves,1);assert.equal(r.result.ok,true);
 });

@@ -44,6 +44,7 @@ const request = async (operation, data = {}) => {
   }
   const comparisonAction=['compare-linked-file','edit-compared-file'].includes(operation);
   const standardOpening=operation==='open-file';
+  const newFile=operation==='new-file';
   const writingSnapshot=r=>r.openedForWriting===true?r.snapshot?.temporary===true&&r.snapshot.readOnly===false&&r.snapshot.originalSave?.available===true&&typeof r.snapshot.linkedFile?.filePath==='string'&&r.snapshot.originalSave.filePath===r.snapshot.linkedFile.filePath:r.openedForWriting===undefined&&r.snapshot?.readOnly===true&&r.snapshot.temporary!==true;
   const linkedAction=['inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
   const originalSaving=operation==='save-original';
@@ -51,7 +52,7 @@ const request = async (operation, data = {}) => {
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
   const nativeOpening = operation === 'open-native-file';
   const recentOpening = operation === 'open-recent', recentClearing = operation === 'clear-recents', renaming = operation === 'rename-draft';
-  if (standardOpening || nativeOpening || recentOpening || recentClearing || renaming) {
+  if (newFile || standardOpening || nativeOpening || recentOpening || recentClearing || renaming) {
     if (composing) return { ok: false, code: 'composition-active' };
     if (pending) return { ok: false, code: 'document-busy' };
     if (unknown.size) return { ok: false, code: 'ipc-outcome-unknown' };
@@ -109,7 +110,17 @@ const request = async (operation, data = {}) => {
         (operation==='open-linked-file'&&(typeof result.snapshot?.sessionId!=='string'||result.snapshot.sessionId===sessionId||result.snapshot.readOnly!==true||result.snapshot.temporary===true||states.has(result.snapshot.sessionId))))))){
     unknown.set(sessionId,'linked-action-unknown');return {ok:false,code:'linked-action-unknown'};
   }
-  if(originalSaving&&(!result||typeof result.ok!=='boolean'||(result.ok&&(result.snapshot?.sessionId!==sessionId||result.snapshot.revision!==data.expectedRevision||result.snapshot.originalSave?.receipt?.state!=='saved-confirmed')))){unknown.set(sessionId,'save-outcome-unknown');return {ok:false,code:'save-outcome-unknown'};}
+  if(originalSaving){
+    const snapshot=result?.snapshot;
+    const reloaded=result?.code==='file-reloaded';
+    const verifiedClean=(reloaded || result?.code==='file-already-saved') && snapshot?.automaticSave
+      && snapshot.dirty===false && snapshot.linkedFile?.checked?.state==='unchanged'
+      && snapshot.copySha256===snapshot.linkedFile.baselineSha256;
+    if(typeof result?.ok!=='boolean' || (result.ok && (snapshot?.sessionId!==sessionId
+        || snapshot.revision!==data.expectedRevision+Number(reloaded) || (reloaded && !verifiedClean) || (!verifiedClean && snapshot.originalSave?.receipt?.state!=='saved-confirmed')))){
+      unknown.set(sessionId,'save-outcome-unknown');return {ok:false,code:'save-outcome-unknown'};
+    }
+  }
   if (importing && (!result || typeof result.ok !== 'boolean' || (result.ok &&
       (result.sessionId !== sessionId || result.revision !== data.expectedRevision || !/^markdown-image-[a-f0-9]{64}\.(png|jpg)$/.test(result.href))))) {
     unknown.set(sessionId, 'image-import-unknown'); return {ok: false, code: 'image-import-unknown'};
@@ -119,6 +130,10 @@ const request = async (operation, data = {}) => {
        || result.snapshot.temporary !== true || result.snapshot.readOnly !== false
        || typeof data.label !== 'string' || result.snapshot.label !== data.label.trim().replace(/\.md$/i, '').trim())))) {
     unknown.set(sessionId, 'ipc-outcome-unknown'); return { ok: false, code: 'ipc-outcome-unknown' };
+  }
+  if(newFile && result?.ok && (!result.snapshot?.automaticSave || result.snapshot.revision!==0
+      || result.snapshot.source!=='' || result.snapshot.linkedFile?.filePath!==result.snapshot.originalSave?.filePath)){
+    unknown.set(undefined,'copy-outcome-unknown');return {ok:false,code:'copy-outcome-unknown'};
   }
   if (nativeOpening && (!result || typeof result.ok !== 'boolean' || result.requestId !== data.requestId || (result.ok &&
       (typeof result.snapshot?.sessionId !== 'string' || !writingSnapshot(result) || states.has(result.snapshot.sessionId))))) {
@@ -193,6 +208,12 @@ contextBridge.exposeInMainWorld('documentDemo', {
   dismissNativeOpen: requestId => request('dismiss-native-open', { requestId }),
   onNativeOpenRequest: handler => ipcRenderer.on('document-demo:native-open-request', () => handler()),
   openFile: () => request('open-file'),
+  newFile: () => request('new-file'),
+  reconcileFile: ({sessionId,expectedRevision}) => {
+    if(states.has(sessionId)||unknown.size||composing||pending||copies.size)return {ok:false,code:'document-busy'};
+    return ipcRenderer.sendSync('document-demo:reconcile-file',{sessionId,expectedRevision});
+  },
+  onFileUpdate: handler => ipcRenderer.on('document-demo:file-update',(_event,id)=>handler(id)),
   newTemporary: () => request('new-temporary'),
   listDrafts: () => request('list-drafts'),
   revealDraftArchive: draftId => request('reveal-draft-archive',{draftId}),
@@ -218,7 +239,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   createPersistentCopy: data => request('create-persistent-copy', data),
   finishWindowClose:async()=>{if(composing||unknown.size||!await awaitRequests()||composing||pending||unknown.size)return {ok:false,code:'document-busy'};return ipcRenderer.invoke('document-demo:finish-window-close');},
   onWindowCloseRequest:handler=>ipcRenderer.on('document-demo:window-close-request',()=>handler()),
-  onFileAction:handler=>ipcRenderer.on('document-demo:file-action',(_event,action)=>{if(['new','open','save','save-as','export','close','undo','redo'].includes(action))handler(action);}),
+  onFileAction:handler=>ipcRenderer.on('document-demo:file-action',(_event,action)=>{if(['new','draft','open','save','save-as','export','close','undo','redo'].includes(action))handler(action);}),
   onSaveRequest: handler => ipcRenderer.on('document-demo:save-request', () => handler()),
   onOpenRequest: handler => ipcRenderer.on('document-demo:open-request', () => handler()),
   list: () => request('list'),

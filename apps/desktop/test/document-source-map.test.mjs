@@ -68,7 +68,7 @@ test('P1-2: trusted history restores the bold leaf while ordinary boundary typin
 });
 
 
-test('writing V1: one whitespace cursor slot is explicit and standard Markdown reparsing does not invent empty nodes', () => {
+test('writing V1: whitespace cursor slots are explicit and standard Markdown reparsing does not invent empty nodes', () => {
   for (const nl of ['\n','\r\n']) {
     const source='first'+nl+nl+nl+nl+'second'+nl;
     const p=projectSource(source),empty=p.spans.find(s=>!s.text);
@@ -78,14 +78,25 @@ test('writing V1: one whitespace cursor slot is explicit and standard Markdown r
     const typed=mapTextEdit(source,{from:empty.from,to:empty.from,insert:'新😀'});
     assert.equal(typed.ok,true);assert.equal(typed.source,'first'+nl+nl+'新😀'+nl+nl+'second'+nl);
     assert.equal(unified().use(remarkParse).parse(typed.source).children.length,3);
-    assert.equal(mapTextEdit(source,{from:empty.from,to:empty.from,insert:'\n\n'}).ok,false);
+    const split=mapTextEdit(source,{from:empty.from,to:empty.from,insert:'\n\n'});
+    assert.equal(split.source, 'first'+nl.repeat(6)+'second'+nl);
+    assert.equal(mapTextEdit(split.source,split.inverse,null,split.paragraphSeparator).source,source);
   }
-  assert.equal(projectSource('\n\n').spans.length,0); // ambiguous blank-only files are not silently rewritten
+  assert.deepEqual(projectSource('\n\n').spans.map(s=>s.sourceFrom),[0,2]);
+  assert.equal(projectSource(' \n \n').spans.length,0);
+  for(const source of ['', '\r\n', '啊但是发生\n\n', '\n\n撒发撒']){
+    const span=projectSource(source).spans.find(s=>!s.text);
+    const split=mapTextEdit(source,{from:span.from,to:span.to,insert:'\n\n'});
+    assert.equal(split.ok,true);
+    assert.equal(mapTextEdit(split.source,split.inverse,null,split.paragraphSeparator).source,source);
+  }
 });
 
 test('writing V1: split/join inverses protect mixed line endings and unsupported Markdown structures', () => {
   const source='# Heading\r\n\r\none\n\ntwo\n',p=projectSource(source),one=p.spans.find(s=>s.text==='one'),two=p.spans.find(s=>s.text==='two');
-  assert.equal(mapTextEdit(source,{from:one.to,to:two.from,insert:''}).ok,false); // inverse would use a different delimiter
+  const joined=mapTextEdit(source,{from:one.to,to:two.from,insert:''});
+  assert.equal(joined.source,'# Heading\r\n\r\nonetwo\n');
+  assert.equal(mapTextEdit(joined.source,joined.inverse,null,joined.paragraphSeparator).source,source);
   const split=mapTextEdit(source,{from:one.from+1,to:one.from+1,insert:'\n\n'});
   assert.equal(split.ok,true);
   const back=mapTextEdit(split.source,split.inverse);assert.equal(back.ok,true);assert.equal(back.source,source);

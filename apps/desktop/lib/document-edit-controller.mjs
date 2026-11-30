@@ -33,6 +33,17 @@ function transactionEdit(source, tr) {
     insert=step.slice.content.content.map(n=>n.textContent).join('\n\n');
   } else return null;
   const edit = { from: step.from, to: step.to, insert };
+  // At the start of a paragraph, PM's joinBackward deletes an empty
+  // predecessor as a whole node. Map its two boundaries to the text cursors
+  // on either side of the same Markdown paragraph separator.
+  if (insert === '' && step.to === step.from + 2) {
+    const start = tr.before.resolve(step.from);
+    if (start.depth === 0 && start.nodeAfter?.type.name === 'paragraph'
+        && !start.nodeAfter.content.size && tr.before.resolve(step.to).nodeAfter?.type.name === 'paragraph') {
+      edit.from++;
+      edit.to++;
+    }
+  }
   const mapped = mapTransactionTextEdit(source, edit), schema = tr.doc.type.schema;
   if (!mapped.ok || !matchesPMProjection(tr.before,mapped.beforeDoc,schema)
       || !matchesPMProjection(tr.doc,mapped.projection.doc,schema)) return null;

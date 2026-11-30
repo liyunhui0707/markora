@@ -1,7 +1,7 @@
 'use strict';
 // Close one main-owned session. Only an explicit native Save choice invokes the
 // existing main-owned writer; renderer closure supplies no path/discard authority.
-async function closeDocumentSession({ id, session: s, revision, authorized, service, backups, confirm, save, invalidate, snapshot }) {
+async function closeDocumentSession({ id, session: s, revision, authorized, service, backups, confirm, save, refreshClean, autoSave = false, invalidate, snapshot }) {
   const reply = result => authorized()
     ? { ...result, ...(!result.ok && snapshot ? { snapshot: snapshot() } : {}), sessionId: id, requestRevision: revision, closed: result.ok === true }
     : { ok: false, code: 'close-outcome-unknown' };
@@ -19,12 +19,16 @@ async function closeDocumentSession({ id, session: s, revision, authorized, serv
     let unchangedFile=false;
     const origin=service.getOriginalState?.(s.document);
     if((origin?.available||s.fileDocument)&&!origin?.stopped&&!s.document.dirty){
-      service.inspectLinkedFile(s.document);unchangedFile=service.getLinkedFile(s.document)?.checked?.state==='unchanged';
+      if(refreshClean) unchangedFile=refreshClean().ok;
+      else {
+        service.inspectLinkedFile(s.document);
+        unchangedFile=service.getLinkedFile(s.document)?.checked?.state==='unchanged';
+      }
     }
     const emptyDraft=!origin&&!s.fileDocument&&!s.document.revision&&!s.document.text.length;
     if (s.temporary&&!unchangedFile&&!emptyDraft) {
       if (typeof confirm !== 'function') return fail('close-unavailable');
-      const accepted = await confirm(s.win, s.label);
+      const accepted = autoSave && origin?.available && !origin.stopped && s.document.dirty ? 'save' : await confirm(s.win, s.label);
       if (!authorized()) return { ok: false, code: 'close-outcome-unknown' };
       if (accepted !== true && !['save','keep-draft'].includes(accepted)) return fail('close-cancelled');
       if (s.document.revision !== revision) return fail('stale-revision');
@@ -34,9 +38,13 @@ async function closeDocumentSession({ id, session: s, revision, authorized, serv
         if(!authorized())return {ok:false,code:'close-outcome-unknown'};
         if(!saved?.ok)return fail(saved?.code||'close-save-failed');
         if(s.document.revision!==revision)return fail('stale-revision');
+        if(!service.getOriginalState?.(s.document)?.available || s.document.dirty)return fail('close-save-unverified');
+        service.inspectLinkedFile(s.document);
+        if(service.getLinkedFile(s.document)?.checked?.state!=='unchanged')return fail('external-change');
       }
-      if ((s.document.text.length || s.document.revision) && !backups?.verifyForClose(s.document)) return fail('close-backup-unverified');
+      if (accepted !== 'save' && (s.document.text.length || s.document.revision) && !backups?.verifyForClose(s.document)) return fail('close-backup-unverified');
     }
+    if (unchangedFile) backups?.settleSaved?.(s.document, s.label);
     const result = service.close(s.document);
     if (!result.ok) return fail(result.code);
     const receipt = reply({ ok: true });

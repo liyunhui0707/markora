@@ -56,10 +56,10 @@ test('recovery listing survives missing terminal records, does not trust bare na
 });
 let projectSource,mapTextEdit;
 test.before(async()=>({projectSource,mapTextEdit}=await import('../lib/document-source-map.mjs')));
-function sessionFixture(confirm){
+function sessionFixture(confirm, options={}){
  const f=fixture(),{EventEmitter}=require('node:events'),{createDocumentSessions}=require('../lib/document-session-ipc'),{createDraftStore}=require('../lib/document-draft-store');
  const win=new EventEmitter(),wc=new EventEmitter(),frame={url:'file:///synthetic/save.html'};Object.assign(wc,{mainFrame:frame,isDestroyed:()=>false,getURL:()=>frame.url,send(){}});Object.assign(win,{webContents:wc,isDestroyed:()=>false});let count=0;
- const manager=createDocumentSessions({service:f.service,projectSource,mapTextEdit,draftStore:createDraftStore(path.join(f.root,'drafts')),confirmOriginalSave:confirm,windowFor:s=>s===wc?win:null,
+ const manager=createDocumentSessions({...options,service:f.service,projectSource,mapTextEdit,draftStore:createDraftStore(path.join(f.root,'drafts')),confirmOriginalSave:confirm,windowFor:s=>s===wc?win:null,
   createTemporary:bytes=>{const file=path.join(f.root,`copy-${++count}.md`);fs.writeFileSync(file,bytes,{mode:0o600});return f.service.open(file,{syntheticTemporary:true});}});
  manager.grant(win,frame.url);const event={sender:wc,senderFrame:frame},call=payload=>manager.request(event,payload),id=manager.provision(win,f.original,'Original',{readOnly:true});
  const original=call({operation:'snapshot',sessionId:id}).snapshot,draft=call({operation:'edit-copy',sessionId:id,expectedRevision:0,expectedSha256:original.editCopySha256}).snapshot;manager.flushDrafts();
@@ -129,4 +129,68 @@ test('unbound temporary documents have no linked path; opening at session capaci
  const ids=f.call({operation:'list'}).sessions.map(s=>s.sessionId);
  assert.equal(f.call({operation:'open-linked-file',sessionId:f.draft.sessionId,expectedRevision:0}).code,'session-limit');
  assert.deepEqual(f.call({operation:'list'}).sessions.map(s=>s.sessionId),ids);assert.equal(f.call({operation:'inspect-linked-file',sessionId:f.id,expectedRevision:0}).ok,true);f.win.emit('closed');
+});
+
+test('a full recovery catalog cannot block a verified original save or clean close',async()=>{
+ const f=sessionFixture(async()=>true,{openForWriting:true,automaticFiles:true});
+ const store=require('../lib/document-draft-store').createDraftStore(path.join(f.root,'drafts'));
+ for(let i=store.list().capacity.active;i<32;i++){
+   assert(store.save({id:store.newId(),label:'existing '+i,revision:0,bytes:Buffer.from('keep')}).ok);
+ }
+ const opened=f.service.open(f.file).document;
+ const ro=f.manager.provision(f.win,opened,'Second',{readOnly:true});
+ const second=f.call({operation:'edit-copy',sessionId:ro,expectedRevision:0,expectedSha256:hash(f.bytes)}).snapshot;
+ const id=second.sessionId;
+ assert(f.call({operation:'source-edit',sessionId:id,expectedRevision:0,from:0,to:0,insert:'追加'}).ok);
+ f.manager.flushDrafts();
+ assert.equal(f.call({operation:'snapshot',sessionId:id}).snapshot.draftBackup.code,'draft-capacity');
+ assert.equal((await f.call({operation:'save-original',sessionId:id,expectedRevision:1})).ok,true);
+ assert.equal((await f.call({operation:'close-document',sessionId:id,expectedRevision:1})).closed,true);
+ assert.equal(store.list().capacity.active,32);
+ assert(fs.readFileSync(f.file,'utf8').includes('追加'));
+ f.win.emit('closed');
+});
+
+test('background receipt covers only its captured revision while later typing stays dirty',async()=>{
+ const f=fixture(),replace=f.writer.replace.bind(f.writer);
+ let resume;
+ f.writer.replace=async request=>{
+   await new Promise(resolve=>{resume=resolve;});
+   return replace(request);
+ };
+ f.edit('A');
+ const first=f.document.bytesForSave();
+ const pending=f.service.saveOriginal(f.document,{expectedRevision:1,isAuthorized:()=>true,background:true});
+ f.edit('B');
+ resume();
+ assert((await pending).ok);
+ assert.deepEqual(fs.readFileSync(f.file),first);
+ assert.equal(f.document.dirty,true);
+ assert.equal(f.service.getOriginalState(f.document).lastConfirmed.revision,1);
+ f.writer.replace=replace;
+ assert((await f.save()).ok);
+ assert.deepEqual(fs.readFileSync(f.file),f.document.bytesForSave());
+});
+
+test('external refresh adopts exact clean bytes and never adopts dirty, missing or undecodable files',()=>{
+ for(const kind of ['clean','dirty','missing','binary']){
+   const f=fixture();
+   if(kind==='dirty')f.edit('keep local');
+   const previous=f.document.bytesForSave();
+   const replacement=Buffer.from('new text\r\nwith a different BOM policy');
+   if(kind==='missing')fs.renameSync(f.file,f.file+'.moved');
+   else fs.writeFileSync(f.file,kind==='binary'?Buffer.from([255]):replacement);
+   const refreshed=f.service.refreshBoundFile(f.document,projectSource,()=>{});
+   if(kind==='clean'){
+     assert(refreshed.reloaded);
+     assert.deepEqual(f.document.bytesForSave(),replacement);
+     assert.equal(f.document.revision,1);
+     assert.equal(f.document.dirty,false);
+   }else{
+     assert.equal(refreshed.ok,false);
+     assert.deepEqual(f.document.bytesForSave(),previous);
+     assert(f.service.getOriginalState(f.document).stopped);
+     assert.equal(fs.existsSync(f.file),kind!=='missing');
+   }
+ }
 });

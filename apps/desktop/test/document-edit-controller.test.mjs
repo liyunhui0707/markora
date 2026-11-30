@@ -444,12 +444,14 @@ test('writing V1: empty document, plain last-character deletion and empty refill
   }
 });
 
-test('writing V1: no second consecutive empty, heading/marked split or broken Unicode; sessions isolated', async () => {
+test('writing V1: repeated Enter and undo preserve blank lines, Unicode and session isolation', async () => {
   const h = harness('first😀\n'), b = harness('second\n');
   assert.equal(paragraphCommand(h, splitBlock, h.span('first😀').to-1), false);
   assert.equal(paragraphCommand(h, splitBlock, h.span('first😀').to), true); await h.controller.idle();
   const blank = h.document.text, empty = projectSource(blank).spans.find(s=>!s.text);
-  assert.equal(paragraphCommand(h, splitBlock, empty.from), false);
+  assert.equal(paragraphCommand(h, splitBlock, empty.from), true); await h.controller.idle();
+  assert.equal(h.document.text,blank+'\n\n');
+  assert.equal(await h.controller.history('undo'),true);
   assert.equal(h.document.text, blank); assert.equal(b.document.revision, 0);
   assert.equal(await b.controller.history('undo'), false);
   const complex = harness('# Heading\n\nA **bold** end.\n');

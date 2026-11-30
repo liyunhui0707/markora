@@ -16080,6 +16080,11 @@
   }
   var parser2 = unified().use(remarkParse).use(remarkGfm).use(positionedAutolinks).use(remarkMathDelimiters);
   var parse2 = createSourceParser((source) => includeProtocolPrefixes(parser2.parse(source), source));
+  function isLiteralPasteParagraph(source) {
+    const { children } = parse2(source);
+    const paragraph9 = children[0];
+    return children.length === 1 && paragraph9.type === "paragraph" && paragraph9.children.length === 1 && paragraph9.children[0].type === "text" && paragraph9.children[0].value === source;
+  }
   var unsafe = () => ({ ok: false, code: "unsafe-source-range" });
   var validText2 = (s) => typeof s === "string" && !/[\0\r\n]/.test(s) && s.isWellFormed();
   var splits2 = (s, n) => n > 0 && n < s.length && /[\uD800-\uDBFF]/.test(s[n - 1]) && /[\uDC00-\uDFFF]/.test(s[n]);
@@ -16146,6 +16151,18 @@
       content5.push({ type: "paragraph", content: [] });
       position2 += 2;
     }
+    function blankSlots(end, trailing = false) {
+      const gap = lines(source.slice(previousEnd, end));
+      const leading = !content5.length && !fm;
+      const pairs = Math.floor(gap.length / 2);
+      const count2 = Math.min(32, pairs - (leading || trailing ? 0 : 1));
+      let at = previousEnd;
+      for (let i = 0; i < count2; i++) {
+        if (leading) emptyParagraph(at);
+        at += gap[2 * i].length + gap[2 * i + 1].length;
+        if (!leading) emptyParagraph(at);
+      }
+    }
     function opaque(text5, start) {
       if (!text5) return;
       regions.push({ kind: "source", start, end: start + text5.length, index: content5.length, position: position2 });
@@ -16211,9 +16228,9 @@
       };
       let structured = projectComplexContainer(node2, source, position2, content5.length) || projectArticle(node2, source, position2, content5.length) || projectWrappedQuote(node2, source, position2, content5.length) || projectStructuredBlock(node2, source, position2, content5.length) || projectTable(node2, source, position2, content5.length) || projectImage(node2, source, position2);
       if (structured) {
-        const gap2 = lines(source.slice(previousEnd, start));
-        if (!content5.length && !fm && gap2.length >= 2 || content5.length && gap2.length >= 4) {
-          emptyParagraph(!content5.length ? 0 : previousEnd + gap2[0].length + gap2[1].length);
+        const before = position2;
+        blankSlots(start);
+        if (position2 !== before) {
           structured = projectComplexContainer(node2, source, position2, content5.length) || projectArticle(node2, source, position2, content5.length) || projectWrappedQuote(node2, source, position2, content5.length) || projectStructuredBlock(node2, source, position2, content5.length) || projectTable(node2, source, position2, content5.length) || projectImage(node2, source, position2);
         }
         blocks.push(structured.block);
@@ -16225,17 +16242,18 @@
       }
       const list3 = projectSimpleList(node2, source, position2, content5.length);
       if (list3) {
-        const gap2 = lines(source.slice(previousEnd, start));
-        if (!content5.length && gap2.length >= 2 || content5.length && gap2.length >= 4) {
-          emptyParagraph(!content5.length ? 0 : previousEnd + gap2[0].length + gap2[1].length);
+        const before = position2;
+        blankSlots(start);
+        const shift2 = position2 - before;
+        if (shift2) {
           for (const span of list3.spans) {
-            span.from += 2;
-            span.to += 2;
-            span.blockIndex++;
+            span.from += shift2;
+            span.to += shift2;
+            span.blockIndex = content5.length;
           }
           for (const item3 of list3.items) {
-            item3.from += 2;
-            item3.to += 2;
+            item3.from += shift2;
+            item3.to += shift2;
           }
         }
         blocks.push({ from: position2, to: position2 + list3.size, sourceFrom: start, sourceTo: end, items: list3.items });
@@ -16294,10 +16312,7 @@
           parts[0] = { ...parts[0], sourceFrom: a, sourceTo: b, text: source.slice(a, b) };
         }
       }
-      const gap = lines(source.slice(previousEnd, start));
-      if (!content5.length && !fm && gap.length >= 2 || content5.length && gap.length >= 4) {
-        emptyParagraph(!content5.length ? 0 : previousEnd + gap[0].length + gap[1].length);
-      }
+      blankSlots(start);
       previousEnd = end;
       if (!supported || !parts.length) {
         const extra = projectExtended(node2, source, position2, definitions);
@@ -16337,12 +16352,11 @@
       content5.push(block);
       position2 += offset + 2;
     }
-    const tail = lines(source.slice(previousEnd));
-    if (content5.length && tail.length >= 2) emptyParagraph(previousEnd + tail[0].length + tail[1].length);
     if (!content5.length) {
-      if (source === "" || /^(?:\r\n|\n|\r)$/.test(source)) emptyParagraph(0);
+      if (source === "" || lines(source).length) emptyParagraph(0);
       else content5.push({ type: "paragraph", content: [] });
     }
+    blankSlots(source.length, true);
     return { doc: { type: "doc", content: content5 }, spans, blocks, ...extended2.length ? { extended: extended2 } : {}, ...regions.length ? { regions } : {} };
   }
   function paragraphEdit(source, projection, change, verify2 = true, paragraphSeparator = null) {
@@ -16357,7 +16371,7 @@
     let a, b, text5, inverse, selection;
     if (insert2 === "\n\n" && from2 === to) {
       const span = spans.find((s) => from2 >= s.from && from2 <= s.to);
-      if (!span || !span.text || splits2(span.text, from2 - span.from)) return null;
+      if (!span || splits2(span.text, from2 - span.from)) return null;
       const offset = from2 - span.from, left = span.text.slice(0, offset), right = span.text.slice(offset);
       const paragraph9 = (value) => ({ type: "paragraph", content: value ? [{ type: "text", text: value }] : [] });
       expected.content.splice(span.blockIndex, 1, paragraph9(left), paragraph9(right));
@@ -16367,7 +16381,9 @@
       selection = from2 + 2;
     } else if (insert2 === "" && to === from2 + 2) {
       const left = spans.find((s) => s.to === from2), right = spans.find((s) => s.from === to);
-      if (!left || !right || right.blockIndex !== left.blockIndex + 1 || !left.text && !right.text || source.slice(left.sourceTo, right.sourceFrom) !== delimiter) return null;
+      if (!left || !right || right.blockIndex !== left.blockIndex + 1) return null;
+      const gap = source.slice(left.sourceTo, right.sourceFrom);
+      if (!["\n\n", "\r\n\r\n", "\r\r"].includes(gap) || paragraphSeparator !== null && gap !== paragraphSeparator) return null;
       const merged2 = left.text + right.text;
       expected.content.splice(left.blockIndex, 2, { type: "paragraph", content: merged2 ? [{ type: "text", text: merged2 }] : [] });
       a = left.sourceTo;
@@ -19794,7 +19810,7 @@
   function createActionIntent({ context, changed = () => {
   }, report = () => {
   }, timeoutMs = 5e3 }) {
-    let waiting = false;
+    let waiting = false, completion = null;
     const unsafe2 = (c, navigation = false) => c.invalid || c.loading || c.nativeComposing || c.state?.composing || c.state?.compositionInvalid || c.state?.historyPending || (c.state?.locked || c.state?.recoveryRecords?.length) && !(navigation && canNavigatePaused(c.state));
     async function run3(label, action, { navigation = false } = {}) {
       const before = context();
@@ -19805,6 +19821,10 @@
       report("");
       const controller2 = before.controller, source = before.state?.source, abort = new AbortController();
       let timer, expired = false;
+      let finish2, confirmed = false;
+      completion = new Promise((resolve) => {
+        finish2 = resolve;
+      });
       waiting = true;
       changed();
       try {
@@ -19820,15 +19840,19 @@
         }
         const now = context();
         if (now.controller !== controller2 || unsafe2(now, navigation) || now.state?.source !== source || controller2 && (now.state.pending || now.state.source !== now.state.confirmed.source)) return false;
-        return await action();
+        const result = await action();
+        confirmed = result === true || result?.ok === true;
+        return result;
       } finally {
         clearTimeout(timer);
         abort.abort();
         waiting = false;
+        completion = null;
+        finish2(confirmed);
         changed();
       }
     }
-    return { run: run3, waiting: () => waiting };
+    return { run: run3, waiting: () => waiting, settled: () => completion || Promise.resolve(true) };
   }
 
   // lib/document-file-presentation.mjs
@@ -19855,6 +19879,8 @@
   }
   function originalSaveNotice(current) {
     const o = current.originalSave, r = o?.receipt;
+    if (current.automaticSave && o?.localProvider && !o.lastConfirmed && !r && current.dirty) return "\u9996\u6B21\u4FDD\u5B58\u5230 OneDrive \u524D\uFF0C\u8BF7\u6309 \u2318S \u786E\u8BA4\u672C\u673A\u6062\u590D\u6750\u6599\uFF0C\u968F\u540E\u81EA\u52A8\u4FDD\u5B58\u3002";
+    if (current.autoSaveError && !r?.code && !o?.stopped) return "\u81EA\u52A8\u4FDD\u5B58\u5DF2\u6682\u505C\uFF08" + current.autoSaveError + "\uFF09\u3002\u8BF7\u6309 \u2318S \u91CD\u8BD5\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002";
     if (r?.committed === false && r.code === "metadata-copy-failed") return "\u672A\u4FDD\u5B58\uFF1A\u65E0\u6CD5\u5B8C\u6574\u4FDD\u7559\u6587\u4EF6\u5C5E\u6027\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\uFF0C\u53EF\u53E6\u5B58\u65B0\u6587\u4EF6\u3002";
     if (r?.committed === false && r.code === "unsupported-xattrs") return "\u672A\u4FDD\u5B58\uFF1A\u6587\u4EF6\u5E26\u6709\u5F53\u524D\u4E0D\u652F\u6301\u7684\u6269\u5C55\u5C5E\u6027\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\uFF0C\u53EF\u53E6\u5B58\u65B0\u6587\u4EF6\uFF1B\u8BF7\u52FF\u4E3A\u4FDD\u5B58\u800C\u79FB\u9664\u672A\u77E5\u5C5E\u6027\u3002";
     if (r?.committed === false && r.code === "save-recovery-capacity") return "\u4FDD\u5B58\u7248\u672C\u5DE5\u4F5C\u533A\u5DF2\u6EE1\u3002\u8BF7\u6253\u5F00\u201C\u8349\u7A3F\u201D\uFF0C\u5C06\u5DF2\u786E\u8BA4\u7684\u65E7\u4FDD\u5B58\u7248\u672C\u79FB\u5165\u6062\u590D\u5F52\u6863\uFF0C\u518D\u4FDD\u5B58\uFF1B\u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002";
@@ -21732,6 +21758,8 @@
           if (result?.closed === false && result.sessionId === expected.sessionId && result.requestRevision === expected.revision && result.snapshot && !context().invalid) c.controller.refresh(result);
           const messages2 = {
             "close-cancelled": "\u5DF2\u53D6\u6D88\u5173\u95ED\uFF0C\u7EE7\u7EED\u7F16\u8F91\u3002",
+            "save-backup-unverified": "\u5F53\u524D\u4FEE\u6539\u7684\u6062\u590D\u526F\u672C\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u6587\u6863\u4ECD\u6253\u5F00\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u3002",
+            "external-change": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u3002\u8BF7\u6BD4\u8F83\u4E24\u4E2A\u7248\u672C\u6216\u5C06\u5F53\u524D\u4FEE\u6539\u53E6\u5B58\u3002",
             "close-backup-unverified": "\u672C\u5730\u8349\u7A3F\u5C1A\u672A\u901A\u8FC7\u5B8C\u6574\u6027\u9A8C\u8BC1\uFF0C\u6587\u6863\u672A\u5173\u95ED\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u4FDD\u7559\u5185\u5BB9\u3002",
             "unresolved-save-state": "\u6587\u4EF6\u521B\u5EFA\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\uFF0C\u8BF7\u5148\u68C0\u67E5\u73B0\u6709\u6587\u4EF6\u3002",
             "create-cancelled": "\u5DF2\u53D6\u6D88\u4FDD\u5B58\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002",
@@ -21739,7 +21767,7 @@
             "close-save-failed": "\u4FDD\u5B58\u672A\u786E\u8BA4\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002",
             "composition-active": "\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u5F53\u524D\u8F93\u5165\uFF0C\u518D\u5173\u95ED\u6587\u6863\u3002"
           };
-          report(messages2[result?.code] || "\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002", result?.code !== "close-cancelled");
+          report(messages2[result?.code] || (result?.closed === false ? "\u6587\u6863\u4ECD\u6253\u5F00\uFF0C\u8BF7\u67E5\u770B\u4FDD\u5B58\u63D0\u793A\uFF08" + result.code + "\uFF09\u3002" : "\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002"), result?.code !== "close-cancelled");
         }
       } catch {
         report("\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002", true);
@@ -65917,7 +65945,7 @@ ${receipt.filePath}` : "") : reason && !confirmation ? {
     if (c.loading || c.invalid || s.locked || s.confirmed.blocked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source) return "input-not-ready";
     return null;
   }
-  function createOriginalSaveView({ api: api2, byId: byId2, context, busy, rerender, focus: focus2 }) {
+  function createOriginalSaveView({ api: api2, byId: byId2, context, busy, rerender, focus: focus2, adoptReload }) {
     const notices = /* @__PURE__ */ new Map(), unknown = /* @__PURE__ */ new Set();
     let listing = false, managementNotice = "";
     const doc4 = byId2("save-original").ownerDocument;
@@ -65980,7 +66008,15 @@ SHA-256: ${last.sha256}` : "";
       rerender();
       try {
         const r = await api2.saveOriginal({ sessionId: c.selected, expectedRevision: revision }), now = context();
-        if (now.controller !== c.controller || now.selected !== c.selected || r?.snapshot?.sessionId !== c.selected || r.snapshot.revision !== revision || r.snapshot.source !== source || r.ok && (r.snapshot.originalSave?.receipt?.revision !== revision || r.snapshot.originalSave?.receipt?.sha256 !== s.confirmed.copySha256 || r.snapshot.originalSave?.filePath !== s.confirmed.originalSave.filePath)) {
+        const next = r?.snapshot;
+        if (r?.ok && r.code === "file-reloaded" && now.controller === c.controller && now.selected === c.selected && next?.sessionId === c.selected && next.revision === revision + 1 && !next.dirty && next.automaticSave && next.originalSave?.filePath === s.confirmed.originalSave.filePath && next.linkedFile?.checked?.state === "unchanged" && next.copySha256 === next.linkedFile.baselineSha256) {
+          adoptReload(next);
+          return true;
+        }
+        const sameDocument = now.controller === c.controller && now.selected === c.selected && next?.sessionId === c.selected && next.revision === revision && next.source === source && next.originalSave?.filePath === s.confirmed.originalSave.filePath;
+        const saved = next?.originalSave?.receipt;
+        const confirmed = r?.code === "file-already-saved" ? next?.dirty === false && next.linkedFile?.checked?.state === "unchanged" && next.linkedFile.baselineSha256 === s.confirmed.copySha256 : saved?.revision === revision && saved.sha256 === s.confirmed.copySha256;
+        if (!sameDocument || r.ok && !confirmed) {
           unknown.add(c.selected);
           notices.set(c.selected, "\u4FDD\u5B58\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u8349\u7A3F\uFF0C\u5E76\u67E5\u770B\u201C\u8349\u7A3F\u201D\u4E2D\u7684\u4FDD\u5B58\u7248\u672C\u3002");
         } else {
@@ -66015,9 +66051,9 @@ SHA-256: ${last.sha256}` : "";
           notice.setAttribute?.("role", "status");
           host.append(notice);
         }
-        const capacity21 = doc4.createElement("p");
-        capacity21.textContent = `\u5DE5\u4F5C\u533A\u4FDD\u5B58\u7248\u672C ${r.capacity?.records ?? r.records.length} / ${r.capacity?.maxRecords ?? 128}\uFF1B\u6062\u590D\u5F52\u6863 ${r.archived?.length ?? 0} \u6761\u3002\u5F52\u6863\u4FDD\u7559\u6750\u6599\u5E76\u817E\u51FA\u4FDD\u5B58\u540D\u989D\uFF0C\u4ECD\u5360\u7528\u78C1\u76D8\u7A7A\u95F4\u3002\u6BCF\u4E2A\u6587\u4EF6\u7684\u6700\u65B0\u7248\u672C\u53CA\u4E0D\u786E\u5B9A\u8BB0\u5F55\u4E0D\u53C2\u4E0E\u6574\u7406\u3002` + (r.archiveWarning ? " \u5F52\u6863\u533A\u6682\u4E0D\u53EF\u7528\uFF0C\u6750\u6599\u4FDD\u7559\u3002" : "");
-        host.append(capacity21);
+        const capacity22 = doc4.createElement("p");
+        capacity22.textContent = `\u5DE5\u4F5C\u533A\u4FDD\u5B58\u7248\u672C ${r.capacity?.records ?? r.records.length} / ${r.capacity?.maxRecords ?? 128}\uFF1B\u6062\u590D\u5F52\u6863 ${r.archived?.length ?? 0} \u6761\u3002\u5F52\u6863\u4FDD\u7559\u6750\u6599\u5E76\u817E\u51FA\u4FDD\u5B58\u540D\u989D\uFF0C\u4ECD\u5360\u7528\u78C1\u76D8\u7A7A\u95F4\u3002\u6BCF\u4E2A\u6587\u4EF6\u7684\u6700\u65B0\u7248\u672C\u53CA\u4E0D\u786E\u5B9A\u8BB0\u5F55\u4E0D\u53C2\u4E0E\u6574\u7406\u3002` + (r.archiveWarning ? " \u5F52\u6863\u533A\u6682\u4E0D\u53EF\u7528\uFF0C\u6750\u6599\u4FDD\u7559\u3002" : "");
+        host.append(capacity22);
         if (!r.records.length) host.textContent = "\u5C1A\u65E0\u4FDD\u5B58\u56DE\u539F\u6587\u4EF6\u7684\u8BB0\u5F55\u3002";
         for (const record of [...r.records, ...r.archived || []]) {
           const row = doc4.createElement("div"), text5 = doc4.createElement("p"), button = doc4.createElement("button");
@@ -66210,6 +66246,13 @@ SHA-256: ${last.sha256}` : "";
       insert2 = step.slice.content.content.map((n) => n.textContent).join("\n\n");
     } else return null;
     const edit = { from: step.from, to: step.to, insert: insert2 };
+    if (insert2 === "" && step.to === step.from + 2) {
+      const start = tr2.before.resolve(step.from);
+      if (start.depth === 0 && start.nodeAfter?.type.name === "paragraph" && !start.nodeAfter.content.size && tr2.before.resolve(step.to).nodeAfter?.type.name === "paragraph") {
+        edit.from++;
+        edit.to++;
+      }
+    }
     const mapped = mapTransactionTextEdit(source, edit), schema = tr2.doc.type.schema;
     if (!mapped.ok || !matchesPMProjection(tr2.before, mapped.beforeDoc, schema) || !matchesPMProjection(tr2.doc, mapped.projection.doc, schema)) return null;
     if (source.slice(mapped.change.from, mapped.change.to).length > 4096) return null;
@@ -66686,7 +66729,38 @@ SHA-256: ${last.sha256}` : "";
   }
 
   // lib/document-plain-paste.mjs
-  function pastePlainText(view, event, { state, blocked = false, report }) {
+  var import_document_capacity21 = __toESM(require_document_capacity(), 1);
+  function planMarkdownPaste(source, from2, to, text5) {
+    const before = projectSource(source);
+    const start = before.spans.find((span) => from2 >= span.from && from2 <= span.to);
+    const end = before.spans.find((span) => to >= span.from && to <= span.to);
+    if (!start || !end || from2 > to) return null;
+    const first2 = start.blockIndex, last = end.blockIndex;
+    for (let i = first2; i <= last; i++) {
+      const block = before.blocks[i], node2 = before.doc.content[i];
+      const content5 = node2.content;
+      if (node2.type !== "paragraph" || content5?.length !== 1 || content5[0].type !== "text" || content5[0].marks?.length || source.slice(block.sourceFrom, block.sourceTo) !== content5[0].text) return null;
+      if (i > first2 && !/^(?:\r\n|\r|\n)+$/.test(source.slice(before.blocks[i - 1].sourceTo, block.sourceFrom))) return null;
+    }
+    const a = start.sourceFrom + from2 - start.from, b = end.sourceFrom + to - end.from;
+    if (source.length - (b - a) + text5.length > import_document_capacity21.default.MAX_SOURCE_UNITS) return null;
+    const candidate = source.slice(0, a) + text5 + source.slice(b);
+    if (!candidate.isWellFormed()) return null;
+    const prefix2 = source.slice(before.blocks[first2].sourceFrom, a);
+    const suffix = source.slice(b, before.blocks[last].sourceTo);
+    const after = projectSource(candidate);
+    const local = projectSource(prefix2 + text5 + suffix);
+    const expected = [...before.doc.content.slice(0, first2), ...local.doc.content, ...before.doc.content.slice(last + 1)];
+    if (!equalProjection(after.doc.content, expected)) return null;
+    const at = a + text5.length;
+    const exactSpans = after.spans.filter((span) => span.text === candidate.slice(span.sourceFrom, span.sourceTo));
+    const covers = (left, right) => left === right || exactSpans.some((span) => span.sourceFrom <= left && span.sourceTo >= right);
+    if (!covers(a - prefix2.length, a) || !covers(at, at + suffix.length)) return null;
+    const endpoint = exactSpans.find((span) => span.sourceFrom <= at && span.sourceTo >= at);
+    const caret = endpoint ? endpoint.from + at - endpoint.sourceFrom : after.blocks[first2 + local.doc.content.length - 1].to;
+    return { source: candidate, caret };
+  }
+  function pastePlainText(view, event, { state, blocked = false, report, pasteDocument: pasteDocument2 }) {
     event.preventDefault();
     const reject14 = (message) => {
       report(message, true);
@@ -66708,7 +66782,31 @@ SHA-256: ${last.sha256}` : "";
     } catch {
       return reject14("\u672A\u7C98\u8D34\uFF1A\u65E0\u6CD5\u8BFB\u53D6\u526A\u8D34\u677F\u6587\u5B57\u3002\u5F53\u524D\u6587\u5B57\u672A\u6539\u53D8\u3002");
     }
+    if (typeof text5 === "string" && text5.length > import_document_capacity21.default.MAX_SOURCE_UNITS) {
+      return reject14("\u672A\u7C98\u8D34\uFF1A\u8FD9\u6BB5\u6587\u5B57\u8D85\u8FC7\u6574\u7BC7\u6587\u6863\u7684\u5BB9\u91CF\u4E0A\u9650\u3002\u6CA1\u6709\u622A\u65AD\u5185\u5BB9\u3002");
+    }
+    if (typeof text5 !== "string" || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029]/u.test(text5) || !text5.isWellFormed()) {
+      return reject14("\u672A\u7C98\u8D34\uFF1A\u6587\u5B57\u5305\u542B\u4E0D\u652F\u6301\u7684\u5B57\u7B26\u3002\u6CA1\u6709\u622A\u65AD\u5185\u5BB9\u3002");
+    }
+    if (!text5) return true;
+    const emptyDraft = state.source === "" && state.confirmed.temporary === true && !state.recoveryRecords?.length;
+    if (emptyDraft && (text5.length > 4096 || text5.includes("	") || !isLiteralPasteParagraph(text5))) {
+      void pasteDocument2(text5);
+      return true;
+    }
     const selection = view.state.selection;
+    const markdownPaste = text5.length > 4096 || text5.includes("	") || /[\r\n]/.test(text5) && !isLiteralPasteParagraph(text5);
+    if (markdownPaste && selection.$from.depth === 1 && selection.$to.depth === 1 && state.confirmed.temporary && !state.recoveryRecords?.length) {
+      const mapped = planMarkdownPaste(state.source, selection.from, selection.to, text5);
+      if (mapped && view.state.doc.eq(view.state.schema.nodeFromJSON(projectSource(state.source).doc))) {
+        void pasteDocument2(mapped.source, mapped.caret);
+        return true;
+      }
+    }
+    if (text5.length > 4096) {
+      report("\u672A\u7C98\u8D34\uFF1A\u8BF7\u5728\u666E\u901A\u6BB5\u843D\u4E2D\u7C98\u8D34\u8FD9\u6BB5\u957F\u6587\uFF0C\u6216\u6253\u5F00\u6E90\u7801\u5728\u76EE\u6807\u4F4D\u7F6E\u7C98\u8D34\u3002", true, true);
+      return true;
+    }
     const inCode = selection.$from.sameParent(selection.$to) && selection.$from.parent.type.name === "codeBlock" && selection.$from.parent.attrs.sourceEditable === true;
     if (!inCode && typeof text5 === "string" && text5.includes("	") && selection.$from.depth >= 2 && ["tableCell", "tableHeader"].includes(selection.$from.node(-1).type.name)) {
       const command3 = { action: "table-paste", from: selection.from, to: selection.to, insert: text5 };
@@ -66722,10 +66820,9 @@ SHA-256: ${last.sha256}` : "";
       if (!view.state.doc.eq(tr3.doc)) return reject14("\u672A\u80FD\u786E\u8BA4\u8868\u683C\u4FEE\u6539\uFF0C\u5DF2\u4FDD\u7559\u5F53\u524D\u5185\u5BB9\u3002");
       return true;
     }
-    if (typeof text5 !== "string" || text5.length > 4096 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029]/u.test(text5) || !inCode && text5.includes("	")) {
-      return reject14("\u672A\u7C98\u8D34\uFF1A\u5F53\u524D\u53EA\u652F\u6301\u4E0D\u8D85\u8FC7 4096 \u4E2A UTF-16 \u5355\u4F4D\u7684\u7EAF\u6587\u672C\uFF1B\u4EE3\u7801\u5757\u5916\u4E0D\u652F\u6301\u5236\u8868\u7B26\uFF0C\u63A7\u5236\u5B57\u7B26\u6682\u4E0D\u652F\u6301\u3002\u6CA1\u6709\u622A\u65AD\u5185\u5BB9\u3002");
+    if (!inCode && text5.includes("	")) {
+      return reject14("\u672A\u7C98\u8D34\uFF1A\u666E\u901A\u6B63\u6587\u4E2D\u6682\u4E0D\u652F\u6301\u5236\u8868\u7B26\u3002\u53EF\u5728\u6E90\u7801\u4E2D\u7C98\u8D34\u3002");
     }
-    if (!text5) return true;
     let tr2;
     if (inCode) tr2 = view.state.tr.insertText(text5.replace(/\r\n|\r/g, "\n")).scrollIntoView();
     else if (/[\r\n]/.test(text5)) {
@@ -66733,6 +66830,10 @@ SHA-256: ${last.sha256}` : "";
       const lines = normalized.split(/\n\n?/);
       const canonical2 = lines.join("\n\n");
       if (lines.some((line) => !line.trim()) || lines.length > 32 || canonical2.length > 4096) {
+        if (emptyDraft) {
+          void pasteDocument2(text5);
+          return true;
+        }
         return reject14("\u672A\u7C98\u8D34\uFF1A\u6682\u4E0D\u652F\u6301\u5F00\u5934\u6216\u7ED3\u5C3E\u7A7A\u884C\u3001\u8FDE\u7EED\u72EC\u7ACB\u7A7A\u6BB5\u843D\u3001\u8D85\u8FC7 32 \u6BB5\u6216\u8FC7\u957F\u6587\u672C\u3002\u6CA1\u6709\u622A\u65AD\u5185\u5BB9\u3002");
       }
       const schema = view.state.schema;
@@ -67303,7 +67404,7 @@ SHA-256: ${last.sha256}` : "";
         }
         const c = result.capacity;
         byId2("draft-empty").hidden = result.drafts.length > 0;
-        status.textContent = `\u5F85\u6062\u590D ${result.drafts.length} / ${c?.limit ?? 32} \u4EFD\uFF0C\u5DF2\u5F52\u6863 ${result.archived?.length ?? 0} \u4EFD\u3002` + (c ? ` \u672C\u5730\u8BB0\u5F55 ${c.records} / ${c.maxRecords}\u3002` : "") + (c?.records >= c?.maxRecords ? " \u5DE5\u4F5C\u533A\u8BB0\u5F55\u5DF2\u6EE1\uFF0C\u8BF7\u5C06\u95F2\u7F6E\u8349\u7A3F\u79FB\u5165\u6062\u590D\u5F52\u6863\uFF0C\u518D\u7EE7\u7EED\u5907\u4EFD\u3002" : c?.active >= c?.limit ? " \u5F85\u6062\u590D\u540D\u989D\u5DF2\u6EE1\uFF0C\u53EF\u5F52\u6863\u4E0D\u518D\u4F7F\u7528\u7684\u8349\u7A3F\u3002" : "") + (result.archiveWarning ? " \u6062\u590D\u5F52\u6863\u533A\u6682\u4E0D\u53EF\u7528\uFF0C\u73B0\u6709\u6750\u6599\u4FDD\u7559\u3002" : "") + " \u4EC5\u6062\u590D\u5DF2\u786E\u8BA4\u6B63\u6587\uFF0C\u4E0D\u6062\u590D\u65E7 Undo \u5386\u53F2\u6216\u4FDD\u5B58\u6388\u6743\u3002";
+        status.textContent = (result.fileCapacity ? `\u4E34\u65F6\u8349\u7A3F ${c.active} / ${c.limit} \u4EFD\uFF0C\u5173\u8054\u6587\u4EF6\u6062\u590D\u8BB0\u5F55 ${result.fileCapacity.active} / ${result.fileCapacity.limit} \u4EFD\uFF0C\u5DF2\u5F52\u6863 ${result.archived.length} \u4EFD\u3002` : `\u5F85\u6062\u590D ${result.drafts.length} / ${c?.limit ?? 32} \u4EFD\uFF0C\u5DF2\u5F52\u6863 ${result.archived?.length ?? 0} \u4EFD\u3002`) + (c ? ` \u672C\u5730\u8BB0\u5F55 ${c.records} / ${c.maxRecords}\u3002` : "") + (c?.records >= c?.maxRecords ? " \u5DE5\u4F5C\u533A\u8BB0\u5F55\u5DF2\u6EE1\uFF0C\u8BF7\u5C06\u95F2\u7F6E\u8349\u7A3F\u79FB\u5165\u6062\u590D\u5F52\u6863\uFF0C\u518D\u7EE7\u7EED\u5907\u4EFD\u3002" : c?.active >= c?.limit ? " \u5F85\u6062\u590D\u540D\u989D\u5DF2\u6EE1\uFF0C\u53EF\u5F52\u6863\u4E0D\u518D\u4F7F\u7528\u7684\u8349\u7A3F\u3002" : "") + (result.archiveWarning ? " \u6062\u590D\u5F52\u6863\u533A\u6682\u4E0D\u53EF\u7528\uFF0C\u73B0\u6709\u6750\u6599\u4FDD\u7559\u3002" : "") + " \u4EC5\u6062\u590D\u5DF2\u786E\u8BA4\u6B63\u6587\uFF0C\u4E0D\u6062\u590D\u65E7 Undo \u5386\u53F2\u6216\u4FDD\u5B58\u6388\u6743\u3002";
         addRows(panel, result.drafts, false);
         addRows(archive, result.archived || [], true);
         byId2("draft-archive-empty").hidden = !!result.archived?.length;
@@ -67361,7 +67462,7 @@ SHA-256: ${last.sha256}` : "";
       byId2("draft-recovery-panel").hidden = !(enabled || data2.draftError);
       if (data2.draftError) byId2("draft-recovery-status").textContent = "\u672C\u5730\u8349\u7A3F\u4E0D\u53EF\u7528\uFF0C\u5F53\u524D\u5199\u4F5C\u4ECD\u4EC5\u5728\u5185\u5B58\u4E2D\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u3002";
       if (enabled) {
-        byId2("temporary-notice").textContent = "\u672A\u5B58\u4E3A\u6587\u4EF6 \u2014 \u5DF2\u786E\u8BA4\u6B63\u6587\u4F1A\u5907\u4EFD\u5230\u672C\u673A\u5E94\u7528\u79C1\u6709\u76EE\u5F55\u3002\u8BF7\u67E5\u770B\u5907\u4EFD\u72B6\u6001\uFF1B\u5C1A\u672A\u786E\u8BA4\u7684\u8F93\u5165\u3001Undo \u5386\u53F2\u4E0E\u8F93\u5165\u6062\u590D\u8BB0\u5F55\u4E0D\u4FDD\u8BC1\u8DE8\u9000\u51FA\u4FDD\u7559\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u624D\u4F1A\u751F\u6210 Markdown \u6587\u4EF6\uFF0C\u540E\u7EED\u7F16\u8F91\u4E0D\u4F1A\u81EA\u52A8\u66F4\u65B0\u5B83\u3002\u652F\u6301\u6700\u591A 32 \u6BB5\u7EAF\u6587\u672C\u7C98\u8D34\u3002";
+        byId2("temporary-notice").textContent = "\u672A\u5B58\u4E3A\u6587\u4EF6 \u2014 \u5DF2\u786E\u8BA4\u6B63\u6587\u4F1A\u5907\u4EFD\u5230\u672C\u673A\u5E94\u7528\u79C1\u6709\u76EE\u5F55\u3002\u8BF7\u67E5\u770B\u5907\u4EFD\u72B6\u6001\uFF1B\u5C1A\u672A\u786E\u8BA4\u7684\u8F93\u5165\u3001Undo \u5386\u53F2\u4E0E\u8F93\u5165\u6062\u590D\u8BB0\u5F55\u4E0D\u4FDD\u8BC1\u8DE8\u9000\u51FA\u4FDD\u7559\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u53EF\u5728 Finder \u4E2D\u627E\u5230\u3002";
         void refresh();
       }
     } };
@@ -67638,6 +67739,7 @@ SHA-256: ${last.sha256}` : "";
   var loading2 = false;
   var selected = null;
   var closingWindow = false;
+  var automaticFiles = false;
   var switching = false;
   var switchEpoch = 0;
   var pendingSession = null;
@@ -67832,6 +67934,7 @@ SHA-256: ${last.sha256}` : "";
   var originalSaveView = createOriginalSaveView({
     api,
     byId,
+    adoptReload: adoptDiskVersion,
     context: () => ({ controller, selected, loading: loading2, coordinate: true, invalid: activeInvalid() }),
     busy: (value) => {
       loading2 = value;
@@ -67934,14 +68037,14 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("document-info").querySelector("summary").title = current.label;
       byId("readonly-badge").textContent = filePresentation(current, s).label;
       byId("readonly-badge").title = temporary ? "\u672C\u5730\u5907\u4EFD\u4E0E\u53E6\u5B58\u6587\u4EF6\u662F\u4E0D\u540C\u72B6\u6001\uFF0C\u8BF7\u67E5\u770B\u65C1\u8FB9\u7684\u5907\u4EFD\u63D0\u793A\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u7F16\u8F91\u526F\u672C\u53EF\u901A\u8FC7\u4FDD\u5B58\u6309\u94AE\u5199\u56DE\u652F\u6301\u7684\u672C\u5730\u6587\u4EF6\u3002";
-      byId("document-info-note").textContent = temporary ? current.originalSave?.available ? "\u5DF2\u5173\u8054\u6587\u4EF6\u3002\u4FDD\u5B58\u9700\u70B9\u51FB\u4FDD\u5B58\uFF1B\u78C1\u76D8\u68C0\u67E5\u548C\u6253\u5F00\u78C1\u76D8\u7248\u5728\u8BE6\u60C5\u4E2D\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u76EE\u6807\u3002" : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? "Limited writing. Test copies are disposable; this document remains Not saved." : "Limited paragraph writing. No save or export is available." : "\u539F\u6587\u4EF6\u53EA\u8BFB\u3002\u6682\u4E0D\u652F\u6301\u7684 Markdown \u683C\u5F0F\u6309\u539F\u6587\u663E\u793A\u3002";
+      byId("document-info-note").textContent = temporary ? current.originalSave?.available ? current.automaticSave ? "\u6B63\u6587\u81EA\u52A8\u4FDD\u5B58\u3002\u78C1\u76D8\u53D8\u5316\u65F6\u81EA\u52A8\u6838\u5BF9\uFF1B\u53D1\u751F\u51B2\u7A81\u53EF\u5728\u8BE6\u60C5\u4E2D\u6BD4\u8F83\u7248\u672C\u3002" : "\u5DF2\u5173\u8054\u6587\u4EF6\u3002\u70B9\u51FB\u4FDD\u5B58\u5199\u56DE\u6587\u4EF6\u3002" : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? "Limited writing. Test copies are disposable; this document remains Not saved." : "Limited paragraph writing. No save or export is available." : "\u539F\u6587\u4EF6\u53EA\u8BFB\u3002\u6682\u4E0D\u652F\u6301\u7684 Markdown \u683C\u5F0F\u6309\u539F\u6587\u663E\u793A\u3002";
       byId("temporary-notice").hidden = !temporary;
       byId("documents").hidden = byId("documents").options.length < 2;
       document.title = fileWindowTitle(current);
       if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus("");
       else if (navigationError || activeInvalid() || s.locked) viewerStatus("Editing unavailable: " + (navigationError || lifecycleCode(selected) || s.code) + ". Retained input copies remain in this window.", true);
       else if (["unsafe-source-range", "unsafe-format-range"].includes(s.code)) viewerStatus("\u6B64\u5904\u6682\u4E0D\u652F\u6301\u53EF\u89C6\u5316\u4FEE\u6539\u3002\u5185\u5BB9\u5DF2\u4FDD\u7559\uFF0C\u53EF\u5728\u6E90\u7801\u4E2D\u7F16\u8F91\u3002", true, true);
-      else if (s.code === "memory-edited") viewerStatus(current.originalSave?.available ? "\u4FEE\u6539\u4FDD\u7559\u5728\u8349\u7A3F\u4E2D\uFF0C\u70B9\u51FB\u4FDD\u5B58\u540E\u5199\u56DE\u6587\u4EF6\u3002" : "\u4FEE\u6539\u4FDD\u7559\u5728\u5F53\u524D\u8349\u7A3F\u4E2D\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002");
+      else if (s.code === "memory-edited") viewerStatus(current.automaticSave ? "\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : current.originalSave?.available ? "\u4FEE\u6539\u4FDD\u7559\u5728\u8349\u7A3F\u4E2D\uFF0C\u70B9\u51FB\u4FDD\u5B58\u540E\u5199\u56DE\u6587\u4EF6\u3002" : "\u4FEE\u6539\u4FDD\u7559\u5728\u5F53\u524D\u8349\u7A3F\u4E2D\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002");
     }
     byId("composition-status").hidden = !s.composing || readOnlyWindow;
     inputPressure.sync();
@@ -67986,6 +68089,18 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       resetting = false;
     }
   }
+  async function pasteDocument(text5, caret) {
+    const active = controller;
+    const applied = await active.applySource(text5).catch(() => false);
+    if (active !== controller || activeInvalid()) return;
+    if (!applied) {
+      viewerStatus("\u957F\u6587\u7C98\u8D34\u672A\u786E\u8BA4\u3002\u8BF7\u5148\u68C0\u67E5\u5F53\u524D\u8349\u7A3F\uFF0C\u518D\u51B3\u5B9A\u662F\u5426\u91CD\u65B0\u7C98\u8D34\u3002", true);
+      return;
+    }
+    const view = editor.view;
+    view.dispatch(view.state.tr.setSelection(caret === void 0 ? TextSelection.atEnd(view.state.doc) : TextSelection.near(view.state.doc.resolve(caret), -1)).scrollIntoView());
+    viewerStatus("\u5DF2\u7C98\u8D34 Markdown\uFF0C\u53EF\u64A4\u9500\u3002");
+  }
   async function history3(operation) {
     const active = controller;
     if (!active || readOnlyDocument() || activeInvalid() || loading2) return;
@@ -68014,7 +68129,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     view.dom.blur();
     return false;
   }
-  function install(snapshot) {
+  function install(snapshot, selection = { from: 1, to: 1 }) {
     presentation.clear();
     if (lifecycles.has(snapshot.sessionId)) throw Error("Blocked session");
     projectSource(snapshot.source);
@@ -68104,6 +68219,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
             },
             paste: (view, event) => imagePaste.paste(event) || pastePlainText(view, event, {
               state: controller?.state(),
+              pasteDocument,
               blocked: activeInvalid() || loading2 || readOnlyDocument(),
               report: viewerStatus
             }),
@@ -68146,7 +68262,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           if (!resetting) controller.accept(transaction);
         }
       });
-    } else resetSource(snapshot.source, { from: 1, to: 1 });
+    } else resetSource(snapshot.source, selection);
     render5(controller.state());
   }
   async function load() {
@@ -68400,11 +68516,13 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     viewerStatus(editingCopy ? "\u6B63\u5728\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\u2026" : temporary ? "\u6B63\u5728\u65B0\u5EFA\u8349\u7A3F\u2026" : "\u6B63\u5728\u6253\u5F00\u2026");
     let candidate = null, reused = false;
     try {
-      const r = await (comparedRequest ? api.editComparedFile({ sessionId: comparedRequest.sessionId, expectedRevision: comparedRequest.expectedRevision, comparisonToken: comparedRequest.comparisonToken }) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary ? api.newTemporary() : api.openFile());
+      const r = await (comparedRequest ? api.editComparedFile({ sessionId: comparedRequest.sessionId, expectedRevision: comparedRequest.expectedRevision, comparisonToken: comparedRequest.comparisonToken }) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary === "file" ? api.newFile() : temporary ? api.newTemporary() : api.openFile());
       if (epoch !== switchEpoch) return;
       if (confirmedCopy && lifecycles.has(confirmedCopy.sessionId) || linkedRequest && lifecycles.has(linkedRequest.sessionId) || comparedRequest && lifecycles.has(comparedRequest.sessionId)) throw Error("Source session invalidated");
       if (!r.ok) {
         const messages2 = {
+          "create-cancelled": "\u5DF2\u53D6\u6D88\u65B0\u5EFA\u3002",
+          "EEXIST": "\u6587\u4EF6\u540D\u5DF2\u5B58\u5728\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u540D\u79F0\u3002",
           "recent-file-unavailable": "\u6700\u8FD1\u6587\u6863\u5DF2\u53D8\u5316\u3001\u88AB\u79FB\u52A8\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002",
           "recents-unavailable": "\u6700\u8FD1\u5217\u8868\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u9009\u62E9\u6587\u4EF6\u3002",
           "confirmed-copy-unavailable": "\u6587\u4EF6\u5DF2\u79FB\u52A8\u3001\u88AB\u4FEE\u6539\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u68C0\u67E5\u3002",
@@ -68463,7 +68581,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
         } catch {
         }
       }
-      viewerStatus(comparedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u53EF\u76F4\u63A5\u7F16\u8F91\uFF1B\u539F\u6765\u7684\u4FEE\u6539\u548C\u64A4\u9500\u5386\u53F2\u4FDD\u7559\u3002" : r.openedForWriting === true ? "\u5DF2\u6253\u5F00\uFF0C\u53EF\u76F4\u63A5\u5199\u4F5C\u3002\u539F\u6587\u4EF6\u4EC5\u5728\u660E\u786E\u4FDD\u5B58\u65F6\u66F4\u65B0\u3002" : linkedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u7248\uFF0C\u539F\u6587\u4E0E\u8349\u7A3F\u4FDD\u7559\u3002\u9700\u8981\u7F16\u8F91\u6B64\u7248\u672C\uFF0C\u8BF7\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : draftId ? r.recovered?.warning ? "\u5DF2\u6062\u590D\u8F83\u65E9\u7684\u53EF\u9A8C\u8BC1\u8349\u7A3F\uFF0C\u8F83\u65B0\u8BB0\u5F55\u65E0\u6CD5\u786E\u8BA4\u4E14\u5DF2\u4FDD\u7559\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : "\u5DF2\u6062\u590D\u672C\u5730\u8349\u7A3F\u4E3A\u72EC\u7ACB\u526F\u672C\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : editingCopy ? "\u5DF2\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u53EA\u8BFB\uFF1B\u78C1\u76D8\u4E0A\u7684\u540E\u7EED\u53D8\u5316\u4E0D\u4F1A\u81EA\u52A8\u5BFC\u5165\u3002" : temporary ? "\u8349\u7A3F\u5DF2\u5C31\u7EEA\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u624D\u80FD\u5728 Finder \u4E2D\u627E\u5230\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u70B9\u51FB\u300C\u7F16\u8F91\u526F\u672C\u300D\u5F00\u59CB\u4FEE\u6539\u3002");
+      viewerStatus(comparedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u53EF\u76F4\u63A5\u7F16\u8F91\uFF1B\u539F\u6765\u7684\u4FEE\u6539\u548C\u64A4\u9500\u5386\u53F2\u4FDD\u7559\u3002" : candidate.automaticSave ? "\u5DF2\u5173\u8054\u6587\u4EF6\uFF0C\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : r.openedForWriting === true ? "\u5DF2\u6253\u5F00\uFF0C\u53EF\u76F4\u63A5\u5199\u4F5C\u3002\u4FDD\u5B58\u540E\u66F4\u65B0\u539F\u6587\u4EF6\u3002" : linkedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u7248\uFF0C\u539F\u6587\u4E0E\u8349\u7A3F\u4FDD\u7559\u3002\u9700\u8981\u7F16\u8F91\u6B64\u7248\u672C\uFF0C\u8BF7\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : draftId ? r.recovered?.warning ? "\u5DF2\u6062\u590D\u8F83\u65E9\u7684\u53EF\u9A8C\u8BC1\u8349\u7A3F\uFF0C\u8F83\u65B0\u8BB0\u5F55\u65E0\u6CD5\u786E\u8BA4\u4E14\u5DF2\u4FDD\u7559\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : "\u5DF2\u6062\u590D\u672C\u5730\u8349\u7A3F\u4E3A\u72EC\u7ACB\u526F\u672C\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : editingCopy ? "\u5DF2\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u53EA\u8BFB\uFF1B\u78C1\u76D8\u4E0A\u7684\u540E\u7EED\u53D8\u5316\u4E0D\u4F1A\u81EA\u52A8\u5BFC\u5165\u3002" : temporary ? "\u8349\u7A3F\u5DF2\u5C31\u7EEA\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u624D\u80FD\u5728 Finder \u4E2D\u627E\u5230\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u70B9\u51FB\u300C\u7F16\u8F91\u526F\u672C\u300D\u5F00\u59CB\u4FEE\u6539\u3002");
       return { ok: true };
     } catch {
       if (!reused && candidate && selected !== candidate.sessionId) {
@@ -68512,7 +68630,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     byId("file-actions").open = false;
     return fileIntent.run("\u5BFC\u51FA", () => testCopyView.create("export"));
   };
-  byId("new-temporary").onclick = () => fileIntent.run("\u65B0\u5EFA", () => openDocument(true), { navigation: true });
+  byId("new-temporary").onclick = () => fileIntent.run("\u65B0\u5EFA", () => openDocument(automaticFiles ? "file" : true), { navigation: true });
   byId("open-file").onclick = () => fileIntent.run("\u6253\u5F00\u6587\u6863", openReadOnly, { navigation: true });
   byId("empty-open").onclick = byId("open-file").onclick;
   byId("file-actions-toggle").onpointerdown = (event) => {
@@ -68541,6 +68659,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (action === "close" && dismissPassivePanels(byId)) return;
     if (["new", "open", "save-as", "export"].includes(action)) dismissPassivePanels(byId);
     if (document.querySelector("dialog[open]")) return;
+    if (action === "draft") void fileIntent.run("\u4E34\u65F6\u8349\u7A3F", () => openDocument(true), { navigation: true });
     if (action === "new") void byId("new-temporary").onclick();
     if (action === "open") void byId("open-file").onclick();
     if (action === "save-as" || action === "export") void fileIntent.run(action === "export" ? "\u5BFC\u51FA" : "\u53E6\u5B58", () => testCopyView.create(action));
@@ -68549,17 +68668,18 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   });
   api.onWindowCloseRequest?.(async () => {
     if (closingWindow) return;
-    if (sourceView.isOpen()) {
-      sourceView.close();
-      if (sourceView.isOpen()) return;
-    }
-    dismissPassivePanels(byId);
-    if (document.querySelector("dialog[open]")) {
-      viewerStatus("\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u5F53\u524D\u5BF9\u8BDD\u6846\uFF0C\u518D\u5173\u95ED\u7A97\u53E3\u3002", true);
-      return;
-    }
     closingWindow = true;
     try {
+      if (fileIntent.waiting() && !await fileIntent.settled()) return;
+      if (sourceView.isOpen()) {
+        sourceView.close();
+        if (sourceView.isOpen()) return;
+      }
+      dismissPassivePanels(byId);
+      if (document.querySelector("dialog[open]")) {
+        viewerStatus("\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u5F53\u524D\u5BF9\u8BDD\u6846\uFF0C\u518D\u5173\u95ED\u7A97\u53E3\u3002", true);
+        return;
+      }
       while (controller) {
         if (!await fileIntent.run("\u5173\u95ED\u6587\u6863", () => closeView.close())) return;
       }
@@ -68581,10 +68701,46 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       void fileIntent.run("\u6253\u5F00\u6587\u6863", openReadOnly, { navigation: true });
     }
   });
+  var checkTimer;
+  function checkCurrentFile() {
+    clearTimeout(checkTimer);
+    const s = controller?.state();
+    if (!s?.confirmed.automaticSave) return;
+    if (loading2 || switching || closingWindow || activeInvalid() || fileIntent.waiting() || s.locked || s.pending || s.historyPending || s.composing || editor?.view.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source || sourceView.isOpen() || document.querySelector("dialog[open]")) {
+      return;
+    }
+    const result = api.reconcileFile({ sessionId: selected, expectedRevision: s.confirmed.revision });
+    const next = result?.snapshot;
+    if (!result.ok || next?.sessionId !== selected) return;
+    if (next.revision === s.confirmed.revision && next.source === s.source) controller.refresh(result);
+    else if (next.revision === s.confirmed.revision + 1 && !next.dirty) {
+      adoptDiskVersion(next);
+    }
+  }
+  function adoptDiskVersion(next) {
+    const scroller = byId("document-scroll"), top2 = scroller.scrollTop;
+    install(next, { from: editor.state.selection.from, to: editor.state.selection.to });
+    scroller.scrollTop = top2;
+  }
+  function queueFileCheck() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(checkCurrentFile, 60);
+  }
+  api.onFileUpdate?.((id2) => {
+    if (id2 === selected) queueFileCheck();
+  });
+  window.addEventListener("focus", queueFileCheck);
   api.onReady((data2) => {
+    automaticFiles = data2?.automaticFiles === true;
+    if (automaticFiles) {
+      byId("empty-new").textContent = "\u65B0\u5EFA Markdown";
+      document.querySelector(".welcome-note").textContent = "\u65B0\u5EFA\u65F6\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\u3002\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u5199\u5165\u6587\u4EF6\u3002";
+      setInterval(checkCurrentFile, 5e3);
+    }
     readOnlyWindow = data2?.readOnlyWindow === true;
     if (readOnlyWindow) draftView.configure(data2);
     if (readOnlyWindow) {
+      byId("brand-version").textContent = data2.versionLabel;
       document.body.dataset.documentViewer = "true";
       document.body.dataset.documentState = "empty";
       byId("document-header").hidden = false;
