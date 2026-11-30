@@ -36,6 +36,9 @@ test('input queue saturation keeps recovery visible until explicit acknowledgeme
     const session=(await status()).activeSessionId;
     await editor.click();await page.keyboard.type('a'.repeat(64));
     await expect.poll(async()=>(await status()).pending).toBe(64);
+    await expect(page.locator('#backup-summary')).toBeVisible();
+    await expect(page.locator('#backup-summary')).toHaveText('正在确认修改…');
+    await expect(page.locator('#show-recents')).toBeDisabled();
     await page.keyboard.type('Z');await expect(panel).toBeVisible();
     await expect(editor).toHaveAttribute('contenteditable','false');
     await expect(page.locator('#input-pressure-source')).toHaveText('a'.repeat(64)+'Z');

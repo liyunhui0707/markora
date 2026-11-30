@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftView } from '../lib/document-draft-view.mjs';
 
-function fixture(t) {
+function fixture(t, typing = false) {
   const nodes = new Map();
   const element = () => ({ dataset: {}, children: [], hidden: false, disabled: false,
     append(...children) { this.children.push(...children); }, replaceChildren(...children) { this.children = children; } });
@@ -13,12 +13,24 @@ function fixture(t) {
   const api = { onDraftStatus(fn) { this.status=fn; }, listDrafts: async () => {
     if (result instanceof Error) throw result; return result;
   }, manageDraft: async request => { calls.push(request); return { ok: true }; } };
-  const view = createDraftView({ api, byId, context: () => ({ state, hasSession:id=>state.confirmed.sessionId===id }), restore: async id => calls.push(id) });
+  const view = createDraftView({ api, byId, context: () => ({ state, typing, hasSession:id=>state.confirmed.sessionId===id }), restore: async id => calls.push(id) });
   view.configure({ draftsEnabled: true });
   return { byId, view, api, state, calls, result: value => { result = value; } };
 }
 // DOM port only; no browser, filesystem or user draft library is used.
 globalThis.document ||= {};
+test('a backup failure stays visible during continuous typing', t => {
+  const h = fixture(t, true);
+  Object.assign(h.state.confirmed, {sessionId: 'A', temporary: true});
+  h.state.pending = 1;
+  h.api.status({sessionId:'A', backup:{sequence:1, revision:4, state:'backup-pending'}});
+  const summary = h.byId('backup-summary');
+  assert.equal(summary.hidden, true);
+  h.api.status({sessionId:'A', backup:{sequence:2, revision:4, state:'backup-failed', code:'EACCES'}});
+  assert.equal(summary.hidden, false);
+  assert.equal(summary.dataset.tone, 'error');
+  assert.match(summary.textContent, /请另存新文件/);
+});
 test('draft empty state appears only after a successful empty list, not on failure', async t => {
   const h = fixture(t); await h.view.refresh(); assert.equal(h.byId('draft-empty').hidden, false);
   h.result({ ok: false, code: 'EACCES' }); await h.view.refresh();
