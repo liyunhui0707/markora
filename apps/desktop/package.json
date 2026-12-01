@@ -1,6 +1,6 @@
 {
   "name": "markora-desktop",
-  "version": "0.88.1",
+  "version": "0.89.0",
   "description": "markora — a local Markdown editor for macOS",
   "main": "document-app-main.js",
   "scripts": {

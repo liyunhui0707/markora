@@ -50,12 +50,12 @@
 </div>
   <details id="document-info" hidden>
     <summary title="文档信息与切换"><span id="document-name">Markdown</span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m3 5 3 3 3-3"/></svg></summary>
-    <div class="document-info-panel"><p id="document-full-name"></p><p id="document-location"></p>
+    <div class="document-info-panel"><p id="document-full-name"></p><p id="document-location"></p><button id="title-reveal-file" type="button" hidden>在 Finder 中显示</button>
       <button id="rename-draft" hidden aria-haspopup="dialog" aria-controls="name-dialog">重命名草稿…</button><div id="document-switcher"></div><p id="document-info-note" class="document-info-note">此检查视图不改写原文件。编辑副本支持常用文字格式、链接、列表内多段落、明确前缀的嵌套引用和基本代码块。链接面板可修改地址；点击链接不会打开网页。其他未支持的 Markdown 格式按原文显示。</p></div>
   </details>
 <div id="header-end"><button id="close-current-document" class="icon-button" hidden aria-label="关闭当前文档" title="关闭当前文档（⌘W）">关闭当前文档</button><button id="show-drafts" class="quiet-button" disabled aria-haspopup="dialog" aria-controls="draft-dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 8 3-4h10l3 4v11H4zM4 12h5l1 3h4l1-3h5"/></svg>草稿</button><button id="show-details" class="quiet-button" disabled aria-haspopup="dialog" aria-controls="document-details-dialog" aria-expanded="false">详情</button></div>
 </header>
-<div id="writing-actions" hidden><details id="file-actions" hidden><summary id="file-actions-toggle" aria-label="更多文档操作" title="更多文档操作">•••</summary><div id="file-actions-content"><button id="edit-block-source" type="button">当前块源码…</button><button id="show-format-tools" type="button" aria-controls="format-toolbar">正文格式…</button></div></details><button id="new-temporary" disabled aria-label="新建文档" title="新建文档（⌘N）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button id="edit-copy" hidden>编辑副本</button><button id="save-original" type="button" hidden>保存</button><button id="export-copy" hidden title="导出 Markdown 和图片，保持当前保存位置">导出副本…</button><button id="create-test-copy" hidden>创建测试副本</button></div>
+<div id="writing-actions" hidden><details id="file-actions" hidden><summary id="file-actions-toggle" aria-label="更多文档操作" title="更多文档操作">•••</summary><div id="file-actions-content"><button id="edit-block-source" type="button">当前块源码…</button><button id="show-format-tools" type="button" aria-controls="format-toolbar">正文格式…</button></div></details><button id="new-temporary" disabled aria-label="新建文档" title="新建文档（⌘N）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button id="edit-copy" hidden>编辑副本</button><button id="local-save-copy" hidden>另存到本机…</button><button id="save-original" type="button" hidden>保存</button><button id="export-copy" hidden title="导出 Markdown 和图片，保持当前保存位置">导出副本…</button><button id="create-test-copy" hidden>创建测试副本</button></div>
 <div id="writing-status" hidden><span id="readonly-badge"></span><output id="backup-summary" role="status" hidden></output></div>
 <div id="format-toolbar" hidden role="group" aria-label="正文格式">
 <select id="format-block" aria-label="段落格式" title="对当前段落应用格式；列表内 Tab 缩进、Shift+Tab 提升"><option value="paragraph">正文</option><option value="heading-1">标题 1</option><option value="heading-2">标题 2</option><option value="heading-3">标题 3</option><option value="heading-4">标题 4</option><option value="heading-5">标题 5</option><option value="heading-6">标题 6</option><option value="bullet-list">无序列表</option><option value="ordered-list">有序列表</option><option value="task-list">任务列表</option><option value="blockquote">引用</option><option value="code-block">代码块</option><option value="image" disabled>图片引用</option><option value="table" disabled>表格</option><option value="unsupported" disabled>只读结构</option></select>
@@ -98,9 +98,9 @@
 <output id="viewer-status" role="status" aria-live="polite"><span id="viewer-status-message">打开 Markdown 或新建草稿开始。</span><button id="viewer-edit-source" type="button" hidden>源码编辑</button></output>
 <section id="empty-state" hidden aria-labelledby="welcome-title">
   <svg class="welcome-icon" viewBox="0 0 68 76" fill="none" aria-hidden="true"><path d="M17 4h24l14 15v49a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" fill="#f0f3f7" stroke="currentColor" stroke-width="1.5"/><path d="M40 4v16h15M24 34h20M24 43h20M24 52h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  <p class="welcome-kicker">属于你的写作空间</p><h1 id="welcome-title">写下此刻的想法。</h1>
-  <p>打开 Markdown，或新建草稿开始写作。<br>原文件始终受到保护。</p>
-  <div class="welcome-actions"><button id="empty-new" disabled>新建草稿</button><button id="empty-open" disabled>打开 Markdown <kbd aria-hidden="true">⌘O</kbd></button></div>
+  <h1 id="welcome-title">开始写作</h1>
+
+  <div class="welcome-actions"><button id="empty-new" disabled>新建草稿</button><button id="empty-open" disabled>打开文件 <kbd aria-hidden="true">⌘O</kbd></button></div>
   <p class="welcome-note">按文件状态直接编辑或创建副本；点击保存才会写回原文件。</p>
   <div class="resume-sections">
     <section aria-labelledby="welcome-draft-heading"><div class="resume-heading"><h2 id="welcome-draft-heading">继续写作</h2><button id="welcome-drafts" class="quiet-button" disabled>全部草稿</button></div><p id="welcome-draft-status" class="resume-note" role="status">正在读取…</p><div id="welcome-draft-list"></div></section>

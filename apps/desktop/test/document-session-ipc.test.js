@@ -362,7 +362,7 @@ function copyHeader(confirmed) {
   const nodes = new Map();
   const byId = id => { if (!nodes.has(id)) nodes.set(id, { querySelector: () => ({}) }); return nodes.get(id); };
   const badge = entry.match(/function updateFileBadge\(s\) \{[\s\S]*?\n\}/)[0];
-  require('node:vm').runInNewContext(helper + '\n' + badge + '\n' + block[0], { typingTimer: null, s: { confirmed, recoveryRecords: [] }, filePresentation, byId, busy: false, activeInvalid: () => false });
+  require('node:vm').runInNewContext(helper + '\n' + badge + '\n' + block[0], { typingTimer: null, automaticFiles: false, s: { confirmed, recoveryRecords: [] }, filePresentation, byId, busy: false, activeInvalid: () => false });
   return { note: byId('document-info-note').textContent, badge: byId('readonly-badge').textContent };
 }
 for (const receipt of [undefined, { ok: true, state: 'not-created', created: false },
