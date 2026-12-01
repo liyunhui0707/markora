@@ -5,10 +5,17 @@ export function createLinkedFileView({api,byId,context,busy,rerender,open}){
  function render(){
   const {c,s,file,blocked}=current(),panel=byId('linked-file-card');panel.hidden=!s;
   byId('linked-file-path').textContent=file?.filePath||'尚未关联文件';
+  byId('title-reveal-file').hidden=!file;
+  byId('title-reveal-file').disabled=!!blocked;
   const checked=file?.checked;byId('linked-file-status').textContent=messages.get(c.selected)||linkedFileMessage(file,s?.confirmed.originalSave?.stopped);
   byId('linked-file-checked').textContent=checked?`上次检查：${new Date(checked.checkedAt).toLocaleString()}（不是实时监测）`:'';
   for(const id of ['inspect-linked-file','open-linked-file','reveal-linked-file']){byId(id).hidden=!file;byId(id).disabled=!!blocked;}
  }
+ byId('title-reveal-file').onclick=()=>{
+  if(current().blocked)return;
+  byId('document-info').open=false;
+  byId('reveal-linked-file').click();
+ };
  for(const id of ['inspect-linked-file','open-linked-file','reveal-linked-file']){
   byId(id).onpointerdown=e=>{if(current().blocked)e.preventDefault();};
   byId(id).onclick=async()=>{

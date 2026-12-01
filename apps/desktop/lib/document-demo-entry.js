@@ -216,6 +216,8 @@ function render(s) {
     const current = s.confirmed, temporary = current.temporary === true;
     byId('edit-copy').hidden = current.readOnly !== true || current.editCopyEnabled !== true;
     byId('edit-copy').disabled = busy || activeInvalid() || s.locked || s.recoveryRecords.length > 0;
+    byId('local-save-copy').hidden = !automaticFiles || byId('edit-copy').hidden;
+    byId('local-save-copy').disabled = byId('edit-copy').disabled;
     byId('document-name').textContent = current.label; byId('document-full-name').textContent = current.label;
     byId('document-location').textContent = temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
     byId('document-info').querySelector('summary').title = current.label;
@@ -238,6 +240,7 @@ function endTyping() {
   clearTimeout(typingTimer);
   typingTimer = null;
   document.body.removeAttribute('data-typing');
+  for (const button of document.querySelectorAll('[data-typing-enabled]')) button.removeAttribute('data-typing-enabled');
 }
 function routineInput(s) {
   return !loading && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending
@@ -259,7 +262,12 @@ const presentation = createPresentationScheduler({render,fast:s=>{
 function presentEdit(s) {
   if (!routineInput(s)) endTyping();
   else if (s.pending) {
-    if (typingTimer === null) document.body.setAttribute('data-typing','');
+    if (typingTimer === null) {
+      for (const button of document.querySelectorAll(':is(#document-sidebar, #writing-toolbar) button:enabled')) {
+        button.setAttribute('data-typing-enabled', '');
+      }
+      document.body.setAttribute('data-typing','');
+    }
     clearTimeout(typingTimer);
     // A short acknowledgement is visually quiet. A stalled edit must still
     // show its real pending state once incoming keystrokes stop.
@@ -270,7 +278,7 @@ function presentEdit(s) {
         updateFileBadge(latest);
         draftView.render(latest);
       }
-    }, 350);
+    }, 1000);
   }
   presentation.update(s);
 }
@@ -505,7 +513,7 @@ async function finishDocumentClose(id) {
   findView.reset(); writingShell.closePanels();
   compositionView = null; copyPanelOpen = false; copyMessage = ''; ++copyEpoch;
   navigationError = ''; failedSession = null; pendingSession = null;
-  for (const name of ['document-info', 'edit-copy', 'create-test-copy', 'temporary-notice', 'writing-status',
+  for (const name of ['document-info', 'edit-copy', 'local-save-copy', 'create-test-copy', 'temporary-notice', 'writing-status',
     'linked-file-card', 'original-save-status', 'save-original', 'copy-summary-compact', 'copy-operation-alert', 'confirmed-copy-actions', 'composition-warning',
     'composition-status', 'composition-copy-panel', 'input-pressure-panel', 'recovery-panel']) byId(name).hidden = true;
   for (const name of ['source', 'recovery', 'viewer-status', 'test-copy-result', 'test-copy-summary', 'test-copy-operation',
@@ -588,8 +596,8 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
       }
       catch { /* Old authority cannot grant write access; main will revoke it on close. */ }
     }
-    viewerStatus(comparedRequest?'已单独打开磁盘新版，可直接编辑；原来的修改和撤销历史保留。':candidate.automaticSave?'已关联文件，正文修改会自动保存。':r.openedForWriting===true?'已打开，可直接写作。保存后更新原文件。':linkedRequest?'已单独打开磁盘版，原文与草稿保留。需要编辑此版本，请创建编辑副本。':draftId ? (r.recovered?.warning ? '已恢复较早的可验证草稿，较新记录无法确认且已保留。撤销历史从此处重新开始；当前为独立草稿。' : '已恢复本地草稿为独立副本。撤销历史从此处重新开始；当前为独立草稿。') : editingCopy ? '已创建独立编辑副本，原文件保持只读；磁盘上的后续变化不会自动导入。' : temporary ? '草稿已就绪。另存新文件后才能在 Finder 中找到。' : '原文只读；点击「编辑副本」开始修改。');
-    return { ok: true };
+    viewerStatus(comparedRequest?'已单独打开磁盘新版，可直接编辑；原来的修改和撤销历史保留。':candidate.automaticSave?'已关联文件，正文修改会自动保存。':r.openedForWriting===true?'已打开，可直接写作。保存后更新原文件。':linkedRequest?'已单独打开磁盘版，原文与草稿保留。需要编辑此版本，请创建编辑副本。':draftId ? (r.recovered?.warning ? '已恢复较早的可验证草稿，较新记录无法确认且已保留。撤销历史从此处重新开始；当前为独立草稿。' : '已恢复本地草稿为独立副本。撤销历史从此处重新开始；当前为独立草稿。') : editingCopy ? '已创建独立编辑副本，原文件保持只读；磁盘上的后续变化不会自动导入。' : temporary ? '草稿已就绪。另存新文件后才能在 Finder 中找到。' : (automaticFiles ? '当前文件只读。可另存到本机继续写作，或先创建编辑副本。' : '原文只读；点击「编辑副本」开始修改。'));
+    return { ok: true, sessionId:candidate.sessionId };
   } catch {
     if (!reused && candidate && selected !== candidate.sessionId) {
       try { await api.close({ sessionId: candidate.sessionId, expectedRevision: candidate.revision }); } catch { /* main revokes on window close */ }
@@ -613,6 +621,12 @@ async function saveFile(){
   if(controller?.state().confirmed.originalSave?.available)return originalSaveView.save();
   return testCopyView.create('save-as');
 }
+byId('local-save-copy').onclick=async()=>{
+  const copy=await openDocument(true,true);
+  if(copy?.ok && selected===copy.sessionId) {
+    return fileIntent.run('另存',()=>testCopyView.create('save-as'));
+  }
+};
 const saveCurrent=()=>{
   if(sourceView.isOpen())return sourceView.save();
   dismissPassivePanels(byId);
@@ -700,7 +714,7 @@ api.onReady(data => {
   automaticFiles=data?.automaticFiles===true;
   if(automaticFiles){
     byId('empty-new').textContent='新建 Markdown';
-    document.querySelector('.welcome-note').textContent='新建时选择保存位置。正文修改会自动写入文件。';
+    document.querySelector('.welcome-note').textContent='新建时选择保存位置。可写的本地文件会自动保存，点击文档名可在 Finder 中找到。';
     setInterval(checkCurrentFile,5000);
   }
   readOnlyWindow = data?.readOnlyWindow === true;

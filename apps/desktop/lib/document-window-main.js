@@ -142,11 +142,16 @@ app.whenReady().then(async () => {
   productWindow = win;
   if(readOnlyWindow){
     const command=(label,accelerator,action)=>({label,accelerator,click:()=>{if(!win.isDestroyed())win.webContents.send('document-demo:file-action',action);}});
+    const checkUpdates = require('./document-update-check').createUpdateCheck({
+      current:require('../package.json').version, show:options=>dialog.showMessageBox(win,options),
+      open:url=>shell.openExternal(url)
+    });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {role:'appMenu'},{label:'文件',submenu:[command('新建','CmdOrCtrl+N','new'),command('打开…','CmdOrCtrl+O','open'),...(automaticFiles?[command('新建临时草稿',undefined,'draft')]:[]),
         {type:'separator'},command('保存','CmdOrCtrl+S','save'),command('另存为…','CmdOrCtrl+Shift+S','save-as'),command('导出 Markdown 副本…',undefined,'export'),
         {type:'separator'},command('关闭当前文档','CmdOrCtrl+W','close'),{role:'close',label:'关闭窗口',accelerator:'CmdOrCtrl+Shift+W'}]},
       {label:'编辑',submenu:[command('撤销','CmdOrCtrl+Z','undo'),command('重做','CmdOrCtrl+Shift+Z','redo'),{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
+      {role:'help',label:'帮助',submenu:[{label:'检查更新…',click:checkUpdates}]},
     ]));
     require('./document-window-close').installWindowClose({win,ipcMain,manager,confirmUnavailable:()=>dialog.showMessageBoxSync(win,{type:'warning',message:'关闭状态不可用的窗口？',detail:'无法确认窗口中的输入。已备份正文仍可从“草稿”恢复；未备份、未应用的源码或输入法候选可能丢失。',buttons:['取消','关闭窗口'],defaultId:0,cancelId:0,noLink:true})===1});
   }

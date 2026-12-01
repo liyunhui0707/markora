@@ -19900,6 +19900,8 @@
       const { c, s, file, blocked } = current(), panel = byId2("linked-file-card");
       panel.hidden = !s;
       byId2("linked-file-path").textContent = file?.filePath || "\u5C1A\u672A\u5173\u8054\u6587\u4EF6";
+      byId2("title-reveal-file").hidden = !file;
+      byId2("title-reveal-file").disabled = !!blocked;
       const checked = file?.checked;
       byId2("linked-file-status").textContent = messages2.get(c.selected) || linkedFileMessage(file, s?.confirmed.originalSave?.stopped);
       byId2("linked-file-checked").textContent = checked ? `\u4E0A\u6B21\u68C0\u67E5\uFF1A${new Date(checked.checkedAt).toLocaleString()}\uFF08\u4E0D\u662F\u5B9E\u65F6\u76D1\u6D4B\uFF09` : "";
@@ -19908,6 +19910,11 @@
         byId2(id2).disabled = !!blocked;
       }
     }
+    byId2("title-reveal-file").onclick = () => {
+      if (current().blocked) return;
+      byId2("document-info").open = false;
+      byId2("reveal-linked-file").click();
+    };
     for (const id2 of ["inspect-linked-file", "open-linked-file", "reveal-linked-file"]) {
       byId2(id2).onpointerdown = (e) => {
         if (current().blocked) e.preventDefault();
@@ -68038,6 +68045,8 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       const current = s.confirmed, temporary = current.temporary === true;
       byId("edit-copy").hidden = current.readOnly !== true || current.editCopyEnabled !== true;
       byId("edit-copy").disabled = busy || activeInvalid() || s.locked || s.recoveryRecords.length > 0;
+      byId("local-save-copy").hidden = !automaticFiles || byId("edit-copy").hidden;
+      byId("local-save-copy").disabled = byId("edit-copy").disabled;
       byId("document-name").textContent = current.label;
       byId("document-full-name").textContent = current.label;
       byId("document-location").textContent = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
@@ -68081,6 +68090,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     clearTimeout(typingTimer);
     typingTimer = null;
     document.body.removeAttribute("data-typing");
+    for (const button of document.querySelectorAll("[data-typing-enabled]")) button.removeAttribute("data-typing-enabled");
   }
   function routineInput(s) {
     return !loading2 && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending && !s.composing && !s.compositionInvalid && !s.recoveryRecords.length && !s.confirmed.originalSave?.stopped && !s.confirmed.autoSaveError && ["edit-queued", "memory-edited"].includes(s.code);
@@ -68099,7 +68109,12 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   function presentEdit(s) {
     if (!routineInput(s)) endTyping();
     else if (s.pending) {
-      if (typingTimer === null) document.body.setAttribute("data-typing", "");
+      if (typingTimer === null) {
+        for (const button of document.querySelectorAll(":is(#document-sidebar, #writing-toolbar) button:enabled")) {
+          button.setAttribute("data-typing-enabled", "");
+        }
+        document.body.setAttribute("data-typing", "");
+      }
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => {
         endTyping();
@@ -68108,7 +68123,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           updateFileBadge(latest);
           draftView.render(latest);
         }
-      }, 350);
+      }, 1e3);
     }
     presentation.update(s);
   }
@@ -68460,6 +68475,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     for (const name2 of [
       "document-info",
       "edit-copy",
+      "local-save-copy",
       "create-test-copy",
       "temporary-notice",
       "writing-status",
@@ -68621,8 +68637,8 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
         } catch {
         }
       }
-      viewerStatus(comparedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u53EF\u76F4\u63A5\u7F16\u8F91\uFF1B\u539F\u6765\u7684\u4FEE\u6539\u548C\u64A4\u9500\u5386\u53F2\u4FDD\u7559\u3002" : candidate.automaticSave ? "\u5DF2\u5173\u8054\u6587\u4EF6\uFF0C\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : r.openedForWriting === true ? "\u5DF2\u6253\u5F00\uFF0C\u53EF\u76F4\u63A5\u5199\u4F5C\u3002\u4FDD\u5B58\u540E\u66F4\u65B0\u539F\u6587\u4EF6\u3002" : linkedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u7248\uFF0C\u539F\u6587\u4E0E\u8349\u7A3F\u4FDD\u7559\u3002\u9700\u8981\u7F16\u8F91\u6B64\u7248\u672C\uFF0C\u8BF7\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : draftId ? r.recovered?.warning ? "\u5DF2\u6062\u590D\u8F83\u65E9\u7684\u53EF\u9A8C\u8BC1\u8349\u7A3F\uFF0C\u8F83\u65B0\u8BB0\u5F55\u65E0\u6CD5\u786E\u8BA4\u4E14\u5DF2\u4FDD\u7559\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : "\u5DF2\u6062\u590D\u672C\u5730\u8349\u7A3F\u4E3A\u72EC\u7ACB\u526F\u672C\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : editingCopy ? "\u5DF2\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u53EA\u8BFB\uFF1B\u78C1\u76D8\u4E0A\u7684\u540E\u7EED\u53D8\u5316\u4E0D\u4F1A\u81EA\u52A8\u5BFC\u5165\u3002" : temporary ? "\u8349\u7A3F\u5DF2\u5C31\u7EEA\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u624D\u80FD\u5728 Finder \u4E2D\u627E\u5230\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u70B9\u51FB\u300C\u7F16\u8F91\u526F\u672C\u300D\u5F00\u59CB\u4FEE\u6539\u3002");
-      return { ok: true };
+      viewerStatus(comparedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u53EF\u76F4\u63A5\u7F16\u8F91\uFF1B\u539F\u6765\u7684\u4FEE\u6539\u548C\u64A4\u9500\u5386\u53F2\u4FDD\u7559\u3002" : candidate.automaticSave ? "\u5DF2\u5173\u8054\u6587\u4EF6\uFF0C\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : r.openedForWriting === true ? "\u5DF2\u6253\u5F00\uFF0C\u53EF\u76F4\u63A5\u5199\u4F5C\u3002\u4FDD\u5B58\u540E\u66F4\u65B0\u539F\u6587\u4EF6\u3002" : linkedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u7248\uFF0C\u539F\u6587\u4E0E\u8349\u7A3F\u4FDD\u7559\u3002\u9700\u8981\u7F16\u8F91\u6B64\u7248\u672C\uFF0C\u8BF7\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : draftId ? r.recovered?.warning ? "\u5DF2\u6062\u590D\u8F83\u65E9\u7684\u53EF\u9A8C\u8BC1\u8349\u7A3F\uFF0C\u8F83\u65B0\u8BB0\u5F55\u65E0\u6CD5\u786E\u8BA4\u4E14\u5DF2\u4FDD\u7559\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : "\u5DF2\u6062\u590D\u672C\u5730\u8349\u7A3F\u4E3A\u72EC\u7ACB\u526F\u672C\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : editingCopy ? "\u5DF2\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u53EA\u8BFB\uFF1B\u78C1\u76D8\u4E0A\u7684\u540E\u7EED\u53D8\u5316\u4E0D\u4F1A\u81EA\u52A8\u5BFC\u5165\u3002" : temporary ? "\u8349\u7A3F\u5DF2\u5C31\u7EEA\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u624D\u80FD\u5728 Finder \u4E2D\u627E\u5230\u3002" : automaticFiles ? "\u5F53\u524D\u6587\u4EF6\u53EA\u8BFB\u3002\u53EF\u53E6\u5B58\u5230\u672C\u673A\u7EE7\u7EED\u5199\u4F5C\uFF0C\u6216\u5148\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u70B9\u51FB\u300C\u7F16\u8F91\u526F\u672C\u300D\u5F00\u59CB\u4FEE\u6539\u3002");
+      return { ok: true, sessionId: candidate.sessionId };
     } catch {
       if (!reused && candidate && selected !== candidate.sessionId) {
         try {
@@ -68655,6 +68671,12 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (controller?.state().confirmed.originalSave?.available) return originalSaveView.save();
     return testCopyView.create("save-as");
   }
+  byId("local-save-copy").onclick = async () => {
+    const copy2 = await openDocument(true, true);
+    if (copy2?.ok && selected === copy2.sessionId) {
+      return fileIntent.run("\u53E6\u5B58", () => testCopyView.create("save-as"));
+    }
+  };
   var saveCurrent = () => {
     if (sourceView.isOpen()) return sourceView.save();
     dismissPassivePanels(byId);
@@ -68774,7 +68796,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     automaticFiles = data2?.automaticFiles === true;
     if (automaticFiles) {
       byId("empty-new").textContent = "\u65B0\u5EFA Markdown";
-      document.querySelector(".welcome-note").textContent = "\u65B0\u5EFA\u65F6\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\u3002\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u5199\u5165\u6587\u4EF6\u3002";
+      document.querySelector(".welcome-note").textContent = "\u65B0\u5EFA\u65F6\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\u3002\u53EF\u5199\u7684\u672C\u5730\u6587\u4EF6\u4F1A\u81EA\u52A8\u4FDD\u5B58\uFF0C\u70B9\u51FB\u6587\u6863\u540D\u53EF\u5728 Finder \u4E2D\u627E\u5230\u3002";
       setInterval(checkCurrentFile, 5e3);
     }
     readOnlyWindow = data2?.readOnlyWindow === true;

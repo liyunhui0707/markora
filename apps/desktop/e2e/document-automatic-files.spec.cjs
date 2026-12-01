@@ -46,6 +46,10 @@ test('automatic files save, reload external replacements, preserve conflicts and
     await p.keyboard.press('Meta+s');
     await expect(p.locator('#readonly-badge')).toHaveText('正文已保存');
     expect((await p.evaluate(()=>window.documentDemo.listSaveRecoveries())).records).toHaveLength(0);
+    await app.evaluate(({shell})=>{shell.showItemInFolder=file=>{global.revealedFile=file;};});
+    await p.locator('#document-info summary').click();
+    await p.locator('#title-reveal-file').click();
+    await expect.poll(()=>app.evaluate(()=>global.revealedFile)).toBe(file);
     await editor.click();
     await p.keyboard.insertText('local writing');
     await expect.poll(()=>fs.readFile(file,'utf8')).toBe('local writing');
