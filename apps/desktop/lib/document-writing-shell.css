@@ -14,6 +14,11 @@ body[data-document-viewer] button {margin:0;padding:7px 12px;border:1px solid va
 body[data-document-viewer] button:hover:enabled {background:var(--active)}
 body[data-document-viewer] button:disabled {opacity:.45;cursor:default}
 body[data-document-viewer] :is(button,summary,select,input):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+/* Keep native disabled semantics on every edit. Only its brief visual dimming
+   waits; composition, recovery and persistent busy states use the normal style. */
+body[data-document-viewer][data-typing] :is(#document-sidebar, #writing-toolbar) button:disabled {
+  transition:opacity 0s 350ms;
+}
 body[data-document-viewer] svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 body[data-document-viewer] ::selection {background:#cbdbc5}
 #writing-app {height:100dvh;display:grid;grid-template-columns:228px minmax(0,1fr);isolation:isolate}

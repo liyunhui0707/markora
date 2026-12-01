@@ -67054,12 +67054,15 @@ SHA-256: ${last.sha256}` : "";
           list3.append(button2);
         }
         const { button, label, detail } = rows.get(id2), m = metadata.get(id2);
-        label.textContent = option.textContent;
-        button.setAttribute("aria-current", String(id2 === confirmed?.sessionId));
+        if (label.textContent !== option.textContent) label.textContent = option.textContent;
+        const current = String(id2 === confirmed?.sessionId);
+        if (button.getAttribute("aria-current") !== current) button.setAttribute("aria-current", current);
         button.disabled = !!((c.run ? c.loading || c.state?.locked && !canNavigatePaused(c.state) || c.state?.compositionInvalid || c.state?.historyPending : blocked()) || select.disabled || c.unavailable?.(id2));
-        detail.textContent = c.unavailable?.(id2) ? "\u4F1A\u8BDD\u5DF2\u4E0D\u53EF\u7528" : c.pendingSession === id2 ? "\u6B63\u5728\u5207\u6362\u2026" : m?.detail || (m?.temporary ? "\u72EC\u7ACB\u8349\u7A3F" : m?.readOnly ? "\u539F\u6587\u53EA\u8BFB" : "\u5DF2\u6253\u5F00\u6587\u6863");
+        const detailText = c.unavailable?.(id2) ? "\u4F1A\u8BDD\u5DF2\u4E0D\u53EF\u7528" : c.pendingSession === id2 ? "\u6B63\u5728\u5207\u6362\u2026" : m?.detail || (m?.temporary ? "\u72EC\u7ACB\u8349\u7A3F" : m?.readOnly ? "\u539F\u6587\u53EA\u8BFB" : "\u5DF2\u6253\u5F00\u6587\u6863");
+        if (detail.textContent !== detailText) detail.textContent = detailText;
         detail.hidden = !c.unavailable?.(id2) && c.pendingSession !== id2;
-        button.title = option.textContent + " \xB7 " + detail.textContent;
+        const title2 = option.textContent + " \xB7 " + detailText;
+        if (button.title !== title2) button.title = title2;
         button.hidden = !option.textContent.toLocaleLowerCase().includes(byId2("session-filter").value.trim().toLocaleLowerCase());
       }
       byId2("session-filter-label").hidden = options.length < 2 && !byId2("session-filter").value;
@@ -67279,7 +67282,6 @@ SHA-256: ${last.sha256}` : "";
       const node2 = byId2("draft-backup-status");
       node2.hidden = !enabled || !s?.confirmed.temporary;
       const summary = byId2("backup-summary");
-      summary.hidden = node2.hidden;
       if (node2.hidden) {
         summary.hidden = !s?.confirmed.temporary;
         summary.textContent = "\u672C\u5730\u5907\u4EFD\u4E0D\u53EF\u7528 \xB7 \u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u4FDD\u7559\u5185\u5BB9";
@@ -67294,9 +67296,12 @@ SHA-256: ${last.sha256}` : "";
       if (r?.code === "draft-record-capacity") node2.textContent += " \u5DE5\u4F5C\u533A\u8BB0\u5F55\u5DF2\u6EE1\uFF1B\u8BF7\u5728\u8349\u7A3F\u9762\u677F\u5C06\u95F2\u7F6E\u8349\u7A3F\u201C\u79FB\u5165\u6062\u590D\u5F52\u6863\u201D\uFF0C\u4FDD\u7559\u5185\u5BB9\u5E76\u817E\u51FA\u5907\u4EFD\u540D\u989D\u3002";
       if (unsettled) node2.textContent += " \u5F53\u524D\u8F93\u5165\u6216\u64CD\u4F5C\u5C1A\u672A\u786E\u8BA4\uFF0C\u4E0D\u5305\u542B\u5728\u5907\u4EFD\u4FDD\u8BC1\u4E2D\u3002";
       node2.dataset.tone = ["backup-failed", "draft-unverified"].includes(r?.state) ? "error" : "";
-      summary.hidden = !unsettled && !node2.dataset.tone && (r?.state === "file-unmodified" || s.confirmed.linkedFile && r?.state === "backed-up" && r.revision === s.confirmed.revision);
+      const fileBackedUp = s.confirmed.linkedFile && r?.state === "backed-up" && r.revision === s.confirmed.revision;
+      const quietFile = !unsettled && (r?.state === "file-unmodified" || fileBackedUp);
+      summary.hidden = !node2.dataset.tone && (context().typing || quietFile);
       summary.dataset.tone = node2.dataset.tone;
-      summary.textContent = node2.dataset.tone === "error" ? "\u672C\u5730\u5907\u4EFD\u672A\u786E\u8BA4 \xB7 \u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\uFF0C\u8BE6\u60C5\u4E2D\u53EF\u67E5\u770B\u539F\u56E0" : s.inputPaused ? "\u8F93\u5165\u5DF2\u6682\u505C \xB7 \u672A\u786E\u8BA4\u4FEE\u6539\u4EC5\u4FDD\u7559\u5728\u5F53\u524D\u7A97\u53E3" : s.composing && !s.compositionInvalid ? "\u8F93\u5165\u4E2D\u2026" : unsettled ? "\u6B63\u5728\u786E\u8BA4\u4FEE\u6539\u2026" : r?.state === "file-unmodified" ? "\u5C1A\u65E0\u4FEE\u6539" : r?.state === "backed-up" && r.revision === s.confirmed.revision ? "\u5DF2\u5907\u4EFD" : r?.state === "backup-pending" ? "\u6B63\u5728\u5907\u4EFD\u2026" : "\u5C1A\u672A\u5907\u4EFD";
+      const compact = node2.dataset.tone === "error" ? "\u672C\u5730\u5907\u4EFD\u672A\u786E\u8BA4 \xB7 \u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\uFF0C\u8BE6\u60C5\u4E2D\u53EF\u67E5\u770B\u539F\u56E0" : s.inputPaused ? "\u8F93\u5165\u5DF2\u6682\u505C \xB7 \u672A\u786E\u8BA4\u4FEE\u6539\u4EC5\u4FDD\u7559\u5728\u5F53\u524D\u7A97\u53E3" : s.composing && !s.compositionInvalid ? "\u8F93\u5165\u4E2D\u2026" : unsettled ? "\u6B63\u5728\u786E\u8BA4\u4FEE\u6539\u2026" : r?.state === "file-unmodified" ? "\u5C1A\u65E0\u4FEE\u6539" : r?.state === "backed-up" && r.revision === s.confirmed.revision ? "\u5DF2\u5907\u4EFD" : r?.state === "backup-pending" ? "\u6B63\u5728\u5907\u4EFD\u2026" : "\u5C1A\u672A\u5907\u4EFD";
+      if (summary.textContent !== compact) summary.textContent = compact;
     }
     const blocked = () => {
       const c = context(), s = c.state;
@@ -67789,7 +67794,8 @@ SHA-256: ${last.sha256}` : "";
   var accessibility = createAccessibilityView({ byId, context: () => ({ editor, state: controller?.state(), loading: loading2 }) });
   var writingShell = createWritingShell({ byId, reading: readingView, sourceView, context: () => ({ state: controller?.state(), loading: loading2, selected, pendingSession, unavailable: (id2) => lifecycles.has(id2), run: (label, action) => fileIntent.run(label, action, { navigation: true }) }), refreshDrafts: () => draftView.refresh() });
   var findView = createFindView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }) });
-  var draftView = createDraftView({ api, byId, context: () => ({ hasSession: (id2) => [...byId("documents").options].some((o) => o.value === id2), state: controller?.state(), loading: loading2, invalid: activeInvalid() }), restore: (id2) => openDocument(true, false, id2) });
+  var typingTimer = null;
+  var draftView = createDraftView({ api, byId, context: () => ({ typing: typingTimer !== null, hasSession: (id2) => [...byId("documents").options].some((o) => o.value === id2), state: controller?.state(), loading: loading2, invalid: activeInvalid() }), restore: (id2) => openDocument(true, false, id2) });
   var recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading: loading2, invalid: activeInvalid() }), open: (id2) => openDocument(false, false, null, null, id2), restore: (id2) => openDocument(true, false, id2) });
   var nameView = createNameView({
     api,
@@ -67991,6 +67997,7 @@ SHA-256: ${last.sha256}` : "";
     });
   }
   function render5(s) {
+    if (typingTimer !== null && !routineInput(s)) endTyping();
     presentation.clear();
     if (!s.composing && !editor?.view.composing && byId("workflow-status").textContent.startsWith("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u9009\u8BCD")) byId("workflow-status").textContent = "";
     drafts.set(selected, s.recoveryRecords);
@@ -68035,7 +68042,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("document-full-name").textContent = current.label;
       byId("document-location").textContent = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
       byId("document-info").querySelector("summary").title = current.label;
-      byId("readonly-badge").textContent = filePresentation(current, s).label;
+      updateFileBadge(s);
       byId("readonly-badge").title = temporary ? "\u672C\u5730\u5907\u4EFD\u4E0E\u53E6\u5B58\u6587\u4EF6\u662F\u4E0D\u540C\u72B6\u6001\uFF0C\u8BF7\u67E5\u770B\u65C1\u8FB9\u7684\u5907\u4EFD\u63D0\u793A\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u7F16\u8F91\u526F\u672C\u53EF\u901A\u8FC7\u4FDD\u5B58\u6309\u94AE\u5199\u56DE\u652F\u6301\u7684\u672C\u5730\u6587\u4EF6\u3002";
       byId("document-info-note").textContent = temporary ? current.originalSave?.available ? current.automaticSave ? "\u6B63\u6587\u81EA\u52A8\u4FDD\u5B58\u3002\u78C1\u76D8\u53D8\u5316\u65F6\u81EA\u52A8\u6838\u5BF9\uFF1B\u53D1\u751F\u51B2\u7A81\u53EF\u5728\u8BE6\u60C5\u4E2D\u6BD4\u8F83\u7248\u672C\u3002" : "\u5DF2\u5173\u8054\u6587\u4EF6\u3002\u70B9\u51FB\u4FDD\u5B58\u5199\u56DE\u6587\u4EF6\u3002" : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? "Limited writing. Test copies are disposable; this document remains Not saved." : "Limited paragraph writing. No save or export is available." : "\u539F\u6587\u4EF6\u53EA\u8BFB\u3002\u6682\u4E0D\u652F\u6301\u7684 Markdown \u683C\u5F0F\u6309\u539F\u6587\u663E\u793A\u3002";
       byId("temporary-notice").hidden = !temporary;
@@ -68069,11 +68076,42 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     accessibility.sync();
     show();
   }
+  function endTyping() {
+    if (typingTimer === null) return;
+    clearTimeout(typingTimer);
+    typingTimer = null;
+    document.body.removeAttribute("data-typing");
+  }
+  function routineInput(s) {
+    return !loading2 && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending && !s.composing && !s.compositionInvalid && !s.recoveryRecords.length && !s.confirmed.originalSave?.stopped && !s.confirmed.autoSaveError && ["edit-queued", "memory-edited"].includes(s.code);
+  }
+  function updateFileBadge(s) {
+    const badge = byId("readonly-badge");
+    const label = typingTimer !== null && routineInput(s) ? "\u6B63\u5728\u7F16\u8F91" : filePresentation(s.confirmed, s).label;
+    if (badge.textContent !== label) badge.textContent = label;
+  }
   var presentation = createPresentationScheduler({ render: render5, fast: (s) => {
-    byId("readonly-badge").textContent = filePresentation(s.confirmed, s).label;
-    byId("backup-summary").textContent = "\u6B63\u5728\u786E\u8BA4\u4FEE\u6539\u2026";
+    updateFileBadge(s);
+    const summary = byId("backup-summary");
+    if (typingTimer !== null && summary.dataset.tone !== "error") summary.hidden = true;
     show();
   } });
+  function presentEdit(s) {
+    if (!routineInput(s)) endTyping();
+    else if (s.pending) {
+      if (typingTimer === null) document.body.setAttribute("data-typing", "");
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => {
+        endTyping();
+        if (controller) {
+          const latest = controller.state();
+          updateFileBadge(latest);
+          draftView.render(latest);
+        }
+      }, 350);
+    }
+    presentation.update(s);
+  }
   function resetSource(source, selection) {
     if (!editor) return;
     const old = selection || { from: editor.state.selection.from, to: editor.state.selection.to };
@@ -68130,6 +68168,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     return false;
   }
   function install(snapshot, selection = { from: 1, to: 1 }) {
+    endTyping();
     presentation.clear();
     if (lifecycles.has(snapshot.sessionId)) throw Error("Blocked session");
     projectSource(snapshot.source);
@@ -68141,7 +68180,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     ++copyEpoch;
     controller = createEditController(snapshot, {
       send: (operation, data2) => operation === "source-edit" ? api.sourceEdit(data2) : api[operation](data2),
-      onChange: presentation.update,
+      onChange: presentEdit,
       onReset: resetSource,
       recoveryRecords: drafts.get(selected) || []
     });
@@ -68390,6 +68429,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     }
   });
   async function finishDocumentClose(id2) {
+    endTyping();
     presentation.clear();
     const options = [...byId("documents").options], index2 = options.findIndex((o) => o.value === id2);
     const next = options[index2 + 1] || options[index2 - 1];

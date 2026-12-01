@@ -69,7 +69,8 @@ byId('edit-block-source').onclick=()=>{
 const accessibility = createAccessibilityView({byId,context:()=>({editor,state:controller?.state(),loading})});
 const writingShell = createWritingShell({ byId, reading: readingView, sourceView, context: () => ({ state: controller?.state(), loading, selected, pendingSession, unavailable: id => lifecycles.has(id),run:(label,action)=>fileIntent.run(label,action,{navigation:true}) }), refreshDrafts: () => draftView.refresh() });
 const findView = createFindView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading, invalid: activeInvalid() }) });
-const draftView = createDraftView({ api, byId, context: () => ({ hasSession:id=>[...byId('documents').options].some(o=>o.value===id), state: controller?.state(), loading, invalid: activeInvalid() }), restore: id => openDocument(true, false, id) });
+let typingTimer = null;
+const draftView = createDraftView({ api, byId, context: () => ({ typing: typingTimer !== null, hasSession:id=>[...byId('documents').options].some(o=>o.value===id), state: controller?.state(), loading, invalid: activeInvalid() }), restore: id => openDocument(true, false, id) });
 const recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading, invalid: activeInvalid() }), open: id => openDocument(false, false, null, null, id), restore: id => openDocument(true, false, id) });
 const nameView = createNameView({ api, byId,
   context: () => ({ controller, editor, state: controller?.state(), loading, invalid: activeInvalid(), nativeComposing: editor?.view.composing }),
@@ -181,6 +182,7 @@ function show(code) {
     canUndo: current?.canUndo, canRedo: current?.canRedo });
 }
 function render(s) {
+  if (typingTimer !== null && !routineInput(s)) endTyping();
   presentation.clear();
   if(!s.composing&&!editor?.view.composing&&byId('workflow-status').textContent.startsWith('请先完成当前选词'))byId('workflow-status').textContent='';
   drafts.set(selected, s.recoveryRecords);
@@ -217,7 +219,7 @@ function render(s) {
     byId('document-name').textContent = current.label; byId('document-full-name').textContent = current.label;
     byId('document-location').textContent = temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
     byId('document-info').querySelector('summary').title = current.label;
-    byId('readonly-badge').textContent = filePresentation(current,s).label;
+    updateFileBadge(s);
     byId('readonly-badge').title = temporary ? '本地备份与另存文件是不同状态，请查看旁边的备份提示。' : '原文只读；编辑副本可通过保存按钮写回支持的本地文件。';
     byId('document-info-note').textContent = temporary ? (current.originalSave?.available ? (current.automaticSave?'正文自动保存。磁盘变化时自动核对；发生冲突可在详情中比较版本。':'已关联文件。点击保存写回文件。') : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? 'Limited writing. Test copies are disposable; this document remains Not saved.' : 'Limited paragraph writing. No save or export is available.') : '原文件只读。暂不支持的 Markdown 格式按原文显示。';
     byId('temporary-notice').hidden = !temporary;
@@ -231,7 +233,47 @@ function render(s) {
   byId('composition-status').hidden = !s.composing || readOnlyWindow;
   inputPressure.sync(); draftView.render(s); testCopyView.render(s); originalSaveView.render(s); linkedFileView.render();comparisonView.render(); copyActionsView.render(); renderCompositionCopies(s); writingShell.sync(); recentView.sync(); nameView.sync(); formatView.sync();tableView.sync(); linkView.sync();imageView.sync(); imagePreviews.sync(); findView.sync(); closeView.sync(); nativeOpenView.sync(); accessibility.sync(); show();
 }
-const presentation=createPresentationScheduler({render,fast:s=>{byId('readonly-badge').textContent=filePresentation(s.confirmed,s).label;byId('backup-summary').textContent='正在确认修改…';show();}});
+function endTyping() {
+  if (typingTimer === null) return;
+  clearTimeout(typingTimer);
+  typingTimer = null;
+  document.body.removeAttribute('data-typing');
+}
+function routineInput(s) {
+  return !loading && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending
+    && !s.composing && !s.compositionInvalid && !s.recoveryRecords.length
+    && !s.confirmed.originalSave?.stopped && !s.confirmed.autoSaveError
+    && ['edit-queued', 'memory-edited'].includes(s.code);
+}
+function updateFileBadge(s) {
+  const badge = byId('readonly-badge');
+  const label = typingTimer !== null && routineInput(s) ? '正在编辑' : filePresentation(s.confirmed,s).label;
+  if (badge.textContent !== label) badge.textContent = label;
+}
+const presentation = createPresentationScheduler({render,fast:s=>{
+  updateFileBadge(s);
+  const summary = byId('backup-summary');
+  if (typingTimer !== null && summary.dataset.tone !== 'error') summary.hidden = true;
+  show();
+}});
+function presentEdit(s) {
+  if (!routineInput(s)) endTyping();
+  else if (s.pending) {
+    if (typingTimer === null) document.body.setAttribute('data-typing','');
+    clearTimeout(typingTimer);
+    // A short acknowledgement is visually quiet. A stalled edit must still
+    // show its real pending state once incoming keystrokes stop.
+    typingTimer = setTimeout(()=>{
+      endTyping();
+      if (controller) {
+        const latest = controller.state();
+        updateFileBadge(latest);
+        draftView.render(latest);
+      }
+    }, 350);
+  }
+  presentation.update(s);
+}
 function resetSource(source, selection) {
   if (!editor) return;
   const old = selection || { from: editor.state.selection.from, to: editor.state.selection.to };
@@ -289,13 +331,14 @@ function finishCompositionForPointer(view, event) {
   return false; // Keep the normal pointer selection/focus behavior.
 }
 function install(snapshot, selection = { from: 1, to: 1 }) {
+  endTyping();
   presentation.clear();
   if (lifecycles.has(snapshot.sessionId)) throw Error('Blocked session');
   projectSource(snapshot.source); // Validate before changing the active identity.
   controller?.dispose(); selected = snapshot.sessionId;
   compositionView = null; copyPanelOpen = false; copyMessage = ''; ++copyEpoch;
   controller = createEditController(snapshot, {
-    send: (operation, data) => operation==='source-edit'?api.sourceEdit(data):api[operation](data), onChange: presentation.update, onReset: resetSource,
+    send: (operation, data) => operation==='source-edit'?api.sourceEdit(data):api[operation](data), onChange: presentEdit, onReset: resetSource,
     recoveryRecords: drafts.get(selected) || [],
   });
   if (!editor) {
@@ -448,6 +491,7 @@ api.onLifecycle(({ sessionId, state }) => {
   if (controller) render(controller.state()); else { writingShell.sync(); recentView.sync(); show(); }
 });
 async function finishDocumentClose(id) {
+  endTyping();
   presentation.clear();
   const options = [...byId('documents').options], index = options.findIndex(o => o.value === id);
   const next = options[index + 1] || options[index - 1];

@@ -16,7 +16,7 @@ function fixture() {
         focus() { this.focused = true; doc.activeElement = this; },
         contains(node) { return this === node || this.children.some(child => child.contains(node)); },
         querySelector() { const child = byId(id + '-summary'); if (!this.children.includes(child)) this.append(child); return child; },
-        setAttribute: (k, v) => { attrs[k] = v; }, addEventListener: (k, v) => { events[k] = v; },
+        getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; }, addEventListener: (k, v) => { events[k] = v; },
         showModal() { this.open = true; }, close() { this.open = false; events.close?.(); },
         click() { if (!this.disabled) this.onclick?.(); } };
       nodes.set(id, n);

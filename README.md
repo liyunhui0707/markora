@@ -6,7 +6,7 @@
 
 [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
 
-**Markora 0.88.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
+**Markora 0.88.1** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
 [GitHub Releases](https://github.com/liyunhui0707/markora/releases) 为准。
 当前支持 Apple Silicon / arm64。本轮构建采用 ad-hoc 签名，未进行 Developer ID 签名和公证。
 

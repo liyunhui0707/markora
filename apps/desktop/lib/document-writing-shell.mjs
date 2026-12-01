@@ -109,13 +109,16 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
         rows.set(id, { button, label, detail }); list.append(button);
       }
       const { button, label, detail } = rows.get(id), m = metadata.get(id);
-      label.textContent = option.textContent;
-      button.setAttribute('aria-current', String(id === confirmed?.sessionId));
+      if (label.textContent !== option.textContent) label.textContent = option.textContent;
+      const current = String(id === confirmed?.sessionId);
+      if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
       button.disabled = !!((c.run?(c.loading||(c.state?.locked&&!canNavigatePaused(c.state))||c.state?.compositionInvalid||c.state?.historyPending):blocked()) || select.disabled || c.unavailable?.(id));
-      detail.textContent = c.unavailable?.(id) ? '会话已不可用' : c.pendingSession === id ? '正在切换…'
+      const detailText = c.unavailable?.(id) ? '会话已不可用' : c.pendingSession === id ? '正在切换…'
         : m?.detail || (m?.temporary ? '独立草稿' : m?.readOnly ? '原文只读' : '已打开文档');
+      if (detail.textContent !== detailText) detail.textContent = detailText;
       detail.hidden = !c.unavailable?.(id) && c.pendingSession !== id;
-      button.title = option.textContent + ' · ' + detail.textContent;
+      const title = option.textContent + ' · ' + detailText;
+      if (button.title !== title) button.title = title;
       button.hidden = !option.textContent.toLocaleLowerCase().includes(byId('session-filter').value.trim().toLocaleLowerCase());
     }
     byId('session-filter-label').hidden = options.length < 2 && !byId('session-filter').value;

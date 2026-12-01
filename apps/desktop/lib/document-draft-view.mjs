@@ -8,7 +8,7 @@ export function createDraftView({ api, byId, context, restore }) {
   }
   function render(s) {
     const node = byId('draft-backup-status'); node.hidden = !enabled || !s?.confirmed.temporary;
-    const summary = byId('backup-summary'); summary.hidden = node.hidden;
+    const summary = byId('backup-summary');
     if (node.hidden) {
       summary.hidden = !s?.confirmed.temporary;
       summary.textContent = '本地备份不可用 · 请另存新文件保留内容'; summary.dataset.tone = 'error';
@@ -26,14 +26,17 @@ export function createDraftView({ api, byId, context, restore }) {
     if (r?.code === 'draft-record-capacity') node.textContent += ' 工作区记录已满；请在草稿面板将闲置草稿“移入恢复归档”，保留内容并腾出备份名额。';
     if (unsettled) node.textContent += ' 当前输入或操作尚未确认，不包含在备份保证中。';
     node.dataset.tone = ['backup-failed', 'draft-unverified'].includes(r?.state) ? 'error' : '';
-    summary.hidden = !unsettled && !node.dataset.tone && (r?.state==='file-unmodified' || (s.confirmed.linkedFile && r?.state==='backed-up' && r.revision===s.confirmed.revision));
+    const fileBackedUp = s.confirmed.linkedFile && r?.state === 'backed-up' && r.revision === s.confirmed.revision;
+    const quietFile = !unsettled && (r?.state === 'file-unmodified' || fileBackedUp);
+    summary.hidden = !node.dataset.tone && (context().typing || quietFile);
     summary.dataset.tone = node.dataset.tone;
-    summary.textContent = node.dataset.tone === 'error' ? '本地备份未确认 · 请另存新文件，详情中可查看原因'
+    const compact = node.dataset.tone === 'error' ? '本地备份未确认 · 请另存新文件，详情中可查看原因'
       : s.inputPaused ? '输入已暂停 · 未确认修改仅保留在当前窗口'
       : s.composing && !s.compositionInvalid ? '输入中…'
       : unsettled ? '正在确认修改…'
       : r?.state==='file-unmodified'?'尚无修改': r?.state === 'backed-up' && r.revision === s.confirmed.revision ? '已备份'
       : r?.state === 'backup-pending' ? '正在备份…' : '尚未备份';
+    if (summary.textContent !== compact) summary.textContent = compact;
   }
   const blocked = () => {
     const c = context(), s = c.state;
