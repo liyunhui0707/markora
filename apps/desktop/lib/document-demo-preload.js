@@ -77,6 +77,12 @@ const request = async (operation, data = {}) => {
   if (['format','source-edit'].includes(operation) && pending) return { ok: false, code: 'document-busy' };
   if (managing && draftManagementUnknown) return { ok: false, code: 'draft-operation-unknown' };
   const creating = operation === 'create-test-copy' || operation === 'create-persistent-copy';
+  // Opening an edit copy refreshes the sidebar catalogs. Finish those reads
+  // before the first Save As dispatch, then recheck the session and write fences.
+  if (operation === 'create-persistent-copy' && !composing && pending && pending === catalogPending) {
+    if (!await awaitRequests()) return { ok: false, code: 'document-busy' };
+    if (states.has(sessionId)) return blocked(sessionId);
+  }
   if (comparisonAction || linkedAction || originalSaving || creating || forking || managing || following || importing) {
     if ((operation === 'restore-draft' || managing) && unknown.size) return { ok: false, code: 'ipc-outcome-unknown' };
     if (unknown.has(sessionId) || unknown.has(undefined)) return { ok: false, code: unknown.get(sessionId) || unknown.get(undefined) };

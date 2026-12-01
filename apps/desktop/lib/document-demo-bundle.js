@@ -68090,6 +68090,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     clearTimeout(typingTimer);
     typingTimer = null;
     document.body.removeAttribute("data-typing");
+    for (const button of document.querySelectorAll("[data-typing-enabled]")) button.removeAttribute("data-typing-enabled");
   }
   function routineInput(s) {
     return !loading2 && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending && !s.composing && !s.compositionInvalid && !s.recoveryRecords.length && !s.confirmed.originalSave?.stopped && !s.confirmed.autoSaveError && ["edit-queued", "memory-edited"].includes(s.code);
@@ -68108,7 +68109,12 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   function presentEdit(s) {
     if (!routineInput(s)) endTyping();
     else if (s.pending) {
-      if (typingTimer === null) document.body.setAttribute("data-typing", "");
+      if (typingTimer === null) {
+        for (const button of document.querySelectorAll(":is(#document-sidebar, #writing-toolbar) button:enabled")) {
+          button.setAttribute("data-typing-enabled", "");
+        }
+        document.body.setAttribute("data-typing", "");
+      }
       clearTimeout(typingTimer);
       typingTimer = setTimeout(() => {
         endTyping();
@@ -68117,7 +68123,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           updateFileBadge(latest);
           draftView.render(latest);
         }
-      }, 350);
+      }, 1e3);
     }
     presentation.update(s);
   }

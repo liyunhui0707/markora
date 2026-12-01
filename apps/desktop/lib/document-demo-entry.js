@@ -240,6 +240,7 @@ function endTyping() {
   clearTimeout(typingTimer);
   typingTimer = null;
   document.body.removeAttribute('data-typing');
+  for (const button of document.querySelectorAll('[data-typing-enabled]')) button.removeAttribute('data-typing-enabled');
 }
 function routineInput(s) {
   return !loading && !activeInvalid() && !s.locked && !s.inputPaused && !s.historyPending
@@ -261,7 +262,12 @@ const presentation = createPresentationScheduler({render,fast:s=>{
 function presentEdit(s) {
   if (!routineInput(s)) endTyping();
   else if (s.pending) {
-    if (typingTimer === null) document.body.setAttribute('data-typing','');
+    if (typingTimer === null) {
+      for (const button of document.querySelectorAll(':is(#document-sidebar, #writing-toolbar) button:enabled')) {
+        button.setAttribute('data-typing-enabled', '');
+      }
+      document.body.setAttribute('data-typing','');
+    }
     clearTimeout(typingTimer);
     // A short acknowledgement is visually quiet. A stalled edit must still
     // show its real pending state once incoming keystrokes stop.
@@ -272,7 +278,7 @@ function presentEdit(s) {
         updateFileBadge(latest);
         draftView.render(latest);
       }
-    }, 350);
+    }, 1000);
   }
   presentation.update(s);
 }

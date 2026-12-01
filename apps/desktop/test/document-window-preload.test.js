@@ -50,6 +50,23 @@ test('timed-out document close stays open and never replays after a late catalog
  const recent=h.api.listRecents(),close=h.api.closeDocument({sessionId:'second',expectedRevision:0});h.timers[0]();assert.equal((await close).code,'document-busy');release({ok:true,entries:[]});await recent;
 });
 
+test('Save As after opening a copy waits for the catalog and respects composition and timeouts',async()=>{
+ for(const scenario of ['ready','composition','timeout']){
+  const h=fixture();let release;
+  h.ipc.invoke=(channel,data)=>{
+   h.calls.push({channel,data});
+   return data.operation==='list-recents'?new Promise(resolve=>{release=resolve;}):Promise.resolve({ok:false,code:'create-cancelled'});
+  };
+  const catalog=h.api.listRecents();
+  const save=h.api.createPersistentCopy({sessionId:'copy',expectedRevision:0,mode:'save-as'});
+  assert.equal(h.calls.length,1);
+  if(scenario==='composition')h.dom.emit('compositionstart');
+  if(scenario==='timeout')h.timers[0]();
+  release({ok:true,entries:[]});await catalog;await save;
+  assert.equal(h.calls.filter(call=>call.data.operation==='create-persistent-copy').length,scenario==='ready'?1:0);
+ }
+});
+
 test('inline typing waits for a read, rechecks protection and sends at most once',async()=>{
  for(const scenario of ['snapshot','list-recents','composition','invalidated','timeout','unknown','edit']){
   const h=fixture(),sessionId='writing';let release;
