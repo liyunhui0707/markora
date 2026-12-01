@@ -63,7 +63,7 @@ test('input queue saturation keeps recovery visible until explicit acknowledgeme
     expect(await page.evaluate(()=>getSelection().toString())).toBe('a'.repeat(64)+'Z');
     await page.screenshot({path:info.outputPath('pressure-light.png')});
     // A session switch may not erase the pause or carry acknowledgement to another visit.
-    await page.locator('#new-temporary').click();await expect(panel).toBeHidden();
+    await clickWorkspaceControl(page,'new-temporary');await expect(panel).toBeHidden();
     await page.evaluate(id=>{const n=document.querySelector('#documents');n.value=id;n.dispatchEvent(new Event('change'));},session);
     await expect(panel).toBeVisible();await expect(page.locator('#input-pressure-ack')).not.toBeChecked();
     await expect(page.locator('#input-pressure-resume')).toBeDisabled();

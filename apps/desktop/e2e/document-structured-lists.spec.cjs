@@ -1,3 +1,4 @@
+const {clickWorkspaceControl}=require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
@@ -23,13 +24,13 @@ test('task and nested lists: native keys, checkbox, range paste, history, export
  await p.locator('#edit-copy').click();await expect(p.locator('#editor .document-task-toggle:visible')).toBeEnabled();
  await p.locator('#editor .document-task-toggle:visible').click();await expect.poll(async()=>(await current(p)).source).toBe('# Original\r\n\r\n- [ ] Retained\r\n  - Child\r\n');
  expect(await fs.readFile(original)).toEqual(originalBytes);
- await p.locator('#new-temporary').click();await p.locator('#editor p').click();
+ await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();
  await p.keyboard.type('1. Parent');await p.keyboard.press('Enter');await p.keyboard.type('Child');await p.keyboard.press('Tab');
  await expect.poll(async()=>(await current(p)).source).toBe('1. Parent\n   1. Child');
  await p.keyboard.press('Enter');await p.keyboard.type('Grandchild');await p.keyboard.press('Tab');
  await expect.poll(async()=>(await current(p)).source).toBe('1. Parent\n   1. Child\n      1. Grandchild');
  await p.keyboard.press('Shift+Tab');await expect.poll(async()=>(await current(p)).source).toBe('1. Parent\n   1. Child\n   1. Grandchild');
- await p.locator('#new-temporary').click();await p.locator('#editor p').click();
+ await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();
  const source=async want=>expect.poll(async()=>(await current(p)).source).toBe(want);
  const key=async(k,want)=>{await p.keyboard.press(k);await source(want);};
  await p.keyboard.type('- [ ] Plan');await source('- [ ] Plan');
@@ -63,7 +64,7 @@ test('task and nested lists: native keys, checkbox, range paste, history, export
  const draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,exported.label);
  await p.locator('#open-confirmed-copy').click();await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');expect((await current(p)).source).toBe(exported.source);
  await expect(p.locator('#editor [role=checkbox]').first()).toBeDisabled();await p.screenshot({path:info.outputPath('lists-readonly.png')});
- await stop();p=await launch();await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+ await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
  const restored=await current(p);expect(restored.source).toBe(exported.source);expect(restored.canUndo).toBe(false);expect(restored.confirmedCopy??null).toBeNull();
  await expect(p.locator('#editor [role=checkbox]').first()).toBeEnabled();await expect(p.locator('#editor [role=checkbox]').first()).toHaveAttribute('aria-checked','true');
  await p.screenshot({path:info.outputPath('lists-editing.png')});await stop();expect(faults).toEqual([]);expect(await fs.readFile(original)).toEqual(originalBytes);passed=true;

@@ -1,4 +1,4 @@
-const {clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
+const {clickWorkspaceControl,switchWorkspaceDocument} = require('./helpers/document-workspace-control.cjs');
 const { test, expect, _electron } = require('@playwright/test');
 const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
 const { createHash } = require('node:crypto');
@@ -35,9 +35,19 @@ test('Finder event workflow: cold start, warm opens, draft/history isolation, co
     await expect.poll(async () => (await snapshot(p))?.source).toBe(first.source.replace('paragraph.', 'paragraph.X'));
     await expect.poll(async () => { const s = await snapshot(p); return s.draftBackup?.state === 'backed-up' && s.draftBackup.revision === s.revision; }).toBe(true);
     const edited = await snapshot(p);
-    await emit(second); await expect(p.locator('#document-name')).toHaveText('Second.md'); await expect(p.locator('#documents option')).toHaveCount(3);
-    await p.locator('[data-session-id="'+draft.sessionId+'"]').click(); await expect(p.locator('#document-name')).toHaveText(draft.label);
+    const selection = () => p.locator('#editor .tiptap').evaluate(node=>node.editor.state.selection.toJSON());
+    const caret = await selection();
+    await emit(second);
+    try {
+      await expect(p.locator('#document-name')).toHaveText('Second.md');
+    } catch (error) {
+      const status = await p.locator('#native-open-status').textContent();
+      throw new Error('Finder open did not complete: ' + status, {cause:error});
+    }
+    await expect(p.locator('#documents option')).toHaveCount(3);
+    await switchWorkspaceDocument(p,draft.sessionId); await expect(p.locator('#document-name')).toHaveText(draft.label);
     expect((await snapshot(p)).source).toBe(edited.source);
+    expect(await selection()).toEqual(caret);
     await clickWorkspaceControl(p,'format-undo'); await expect.poll(async () => (await snapshot(p)).source).toBe(first.source);
     await clickWorkspaceControl(p,'format-redo'); await expect.poll(async () => (await snapshot(p)).source).toBe(edited.source);
     // Controlled browser composition events test the switching fence, not native IME acceptance.
@@ -58,7 +68,7 @@ test('Finder event workflow: cold start, warm opens, draft/history isolation, co
     expect((await snapshot(p)).source).toBe('# Second\n\nSynthetic second paragraph.');
     await emit(path.join(root, 'missing.md')); await expect(p.locator('#native-open-next')).toBeEnabled(); await p.locator('#native-open-next').click();
     await expect(p.locator('#native-open-status')).toContainText('文件已不存在');
-    await p.locator('[data-session-id="'+draft.sessionId+'"]').click(); expect((await snapshot(p)).source).toBe(edited.source);
+    await switchWorkspaceDocument(p,draft.sessionId); expect((await snapshot(p)).source).toBe(edited.source);
     expect(await fs.readFile(original)).toEqual(before);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive());
     await p.screenshot({ path: info.outputPath('finder-open-workspace.png') });

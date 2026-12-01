@@ -61,7 +61,7 @@ test('mixed inline authoring: native selection, batch replacement, export and re
   // Recover the independently backed-up editing session in a fresh process.
 
   const id=await page.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,before.label);
-  await stop();await launch();await page.locator('#show-drafts').click();await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source).toBe(before.source);
+  await stop();await launch();await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source).toBe(before.source);
   expect(await fs.readFile(original,'utf8')).toBe('\ufeff'+source);expect(faults).toEqual([]);await stop();
   await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed:true,root,atomicUndo:true,restartExact:true,originalUnchanged:true,nativeIME:'NOT VERIFIED',exits,faults},null,2));
  }catch(e){if(page)console.log('replace-diagnostic',faults,await page.evaluate(async()=>({message:document.querySelector('#viewer-status').textContent,options:document.querySelector('#documents').innerHTML,drafts:await window.documentDemo.listDrafts()})));throw e;}finally{await stop();fixture.archive({quiescent:!app});}

@@ -34,7 +34,7 @@ test('image resource lifecycle: repeated references share transfers and closed s
   const drafts=await p.evaluate(()=>window.documentDemo.listDrafts());expect(drafts.drafts).toHaveLength(1);const id=drafts.drafts[0].id;
   await clickWorkspaceControl(p,'close-current-document');await clickWorkspaceControl(p,'close-current-document');await expect(p.locator('#empty-new')).toBeVisible();
   for(let cycle=0;cycle<8;cycle++){
-   await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();
+   await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();
    await expect(p.locator('#editor img.document-local-image:not([hidden])')).toHaveCount(40);expect((await snap()).source).toBe(source);
    const para=p.locator('#editor .tiptap > p').first();await para.click();await settleNativeCaret(para);await para.evaluate(n=>{const r=document.createRange();r.selectNodeContents(n);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);});
    await p.keyboard.press('End');await p.keyboard.insertText(' added');await expect.poll(async()=>(await snap())?.source).toBe(source.replace('Opening paragraph.','Opening paragraph. added'));

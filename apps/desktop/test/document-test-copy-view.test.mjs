@@ -62,7 +62,8 @@ test('last confirmed path, revision and hash survive target-exists and cancellat
   for (const code of ['target-exists', 'create-cancelled']) {
     await h.attempt(refused(code));
     assert.equal(h.text('test-copy-result'), receiptText);
-    assert.ok(h.text('test-copy-operation').includes(code));
+    assert.match(h.text('test-copy-operation'), /target-exists/);
+    assert.doesNotMatch(h.text('copy-operation-alert'), /已取消/);
     assert.doesNotMatch(h.text('test-copy-operation'), /本次已创建新文件/);
     assert.equal(h.byId('create-test-copy').disabled, false);
   }

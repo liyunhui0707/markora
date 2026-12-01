@@ -22,7 +22,7 @@ export function createLinkedFileView({api,byId,context,busy,rerender,open}){
    const {c,s,blocked}=current();if(blocked)return;
    const request={sessionId:c.selected,expectedRevision:s.confirmed.revision};
    if(id==='open-linked-file'){
-    const result=await open(request);if(!result?.ok){if(['linked-action-unknown','ipc-outcome-unknown'].includes(result?.code))unknown.add(c.selected);messages.set(c.selected,unknown.has(c.selected)?'打开结果尚未确认，请保留当前文档并检查侧栏；不要重复操作。':result?.code==='session-limit'?'当前窗口已达到八份文档上限，请关闭一份后再打开磁盘版。':'未打开磁盘版。当前文档保留，请检查文件或通过「打开…」重新选择。');rerender();}return;
+    const result=await open(request);if(!result?.ok){if(['linked-action-unknown','ipc-outcome-unknown'].includes(result?.code))unknown.add(c.selected);messages.set(c.selected,unknown.has(c.selected)?'打开结果尚未确认，请保留当前文档并点击标题栏文件名核对已打开文档；不要重复操作。':result?.code==='session-limit'?'当前窗口已达到八份文档上限，请关闭一份后再打开磁盘版。':'未打开磁盘版。当前文档保留，请检查文件或通过「打开…」重新选择。');rerender();}return;
    }
    messages.delete(c.selected);busy(true);rerender();
    try{

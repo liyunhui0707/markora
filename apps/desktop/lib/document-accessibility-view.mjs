@@ -56,7 +56,7 @@ export function createAccessibilityView({byId,context}) {
     }
     if(event.key==='F6'&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
       const editor=context().editor;
-      const groups=[['document-sidebar',visible(byId('session-filter'))?byId('session-filter'):byId('new-temporary')],['document-header',byId('toggle-session-sidebar')],
+      const groups=[['document-header',byId('document-info').hidden ? byId('file-actions-toggle') : byId('document-info').querySelector('summary')],
         ['writing-toolbar',byId('format-block')],
         ['document-scroll',editor?.view.dom||byId('empty-new')],['document-outline',byId('outline-filter')]]
         .filter(([,target])=>visible(target));
@@ -64,9 +64,7 @@ export function createAccessibilityView({byId,context}) {
       const at=groups.findIndex(([id])=>byId(id).contains(doc.activeElement));
       const next=at<0?(event.shiftKey?groups.length-1:0):(at+(event.shiftKey?-1:1)+groups.length)%groups.length;
       event.preventDefault();groups[next][1].focus({preventScroll:true});
-    }else if(event.key==='Escape'&&globalThis.matchMedia?.('(max-width: 760px)').matches
-        &&byId('writing-app').dataset.sidebar==='open'){
-      event.preventDefault();byId('close-session-sidebar').click();
+
     }
   });
   function sync(){

@@ -49,7 +49,7 @@ export function createOriginalSaveView({api,byId,context,busy,rerender,focus,ado
         ? next?.dirty===false && next.linkedFile?.checked?.state==='unchanged' && next.linkedFile.baselineSha256===s.confirmed.copySha256
         : saved?.revision===revision && saved.sha256===s.confirmed.copySha256;
       if(!sameDocument || (r.ok && !confirmed)){unknown.add(c.selected);notices.set(c.selected,'保存结果未知，请保留当前草稿，并查看“草稿”中的保存版本。');}
-      else{c.controller.refresh(r);if(!r.ok&&!r.snapshot.originalSave?.receipt)notices.set(c.selected,r.code==='save-cancelled'?'已取消保存。':`暂未保存（${r.code}），当前草稿保留。`);return r.ok===true;}
+      else{c.controller.refresh(r);if(!r.ok&&r.code!=='save-cancelled'&&!r.snapshot.originalSave?.receipt)notices.set(c.selected,`暂未保存（${r.code}），当前草稿保留。`);return r.ok===true;}
     }catch{unknown.add(c.selected);notices.set(c.selected,'保存结果未知，请保留当前草稿，并检查保存版本。');}
     finally{busy(false);rerender();focus();}
   }

@@ -1,4 +1,4 @@
-const {clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
+const {switchWorkspaceDocument, clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
 const {closeDocumentApp}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
@@ -11,7 +11,7 @@ test('daily file workflow: disk check, separate external version, saved status, 
  const env={PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8'};for(const k of ['TMPDIR','TMP','TEMP'])if(process.env[k])env[k]=process.env[k];
  let app,exit,p,passed=false;const faults=[],requests=[];
  const snap=p=>p.evaluate(async()=>(await window.documentDemo.snapshot({sessionId:document.querySelector('#documents').value})).snapshot);
- const switchTo=async(p,id)=>{await p.locator(`.session-row[data-session-id="${id}"]`).click();await expect.poll(async()=>(await snap(p)).sessionId).toBe(id);};
+ const switchTo=async(p,id)=>{await switchWorkspaceDocument(p,id);await expect.poll(async()=>(await snap(p)).sessionId).toBe(id);};
  const backup=async p=>expect.poll(async()=>{const s=await snap(p);return s.draftBackup?.state==='backed-up'&&s.draftBackup.revision===s.revision;}).toBe(true);
  try{
   const cwd=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-')));

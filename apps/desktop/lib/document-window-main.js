@@ -68,7 +68,8 @@ app.whenReady().then(async () => {
   }
   if(originalWriter)app.on('will-quit',()=>originalWriter.cancelAll());
   const service = createDocumentService(testCopies ? { isolatedCreateRoot: process.cwd(), attachmentsFor: images.attachments, ...(originalWriter?{originalWriter}:{}), ...(writer ? { persistentWriter: writer.create } : {}) } : {}); // Never unsafeExperimentalRoot.
-  let draftStore = null, fileDraftStore = null, draftError = null;
+  let draftStore = null, fileDraftStore = null, draftError = null, recoveryIndex = null;
+  let interruptedDrafts = false;
   const useAutomaticFiles=product || process.argv.includes('--document-automatic-files');
   if (drafts) {
     try {
@@ -80,6 +81,15 @@ app.whenReady().then(async () => {
       const {createDraftStore}=require('./document-draft-store');
       draftStore=createDraftStore(draftRoot);
       if(useAutomaticFiles)fileDraftStore=createDraftStore(draftRoot+'-files');
+      try {
+        recoveryIndex = require('./document-draft-backups').createRecoveryIndex(createDraftStore(draftRoot+'-sessions'));
+        const prior = recoveryIndex.previousIds;
+        if (prior.length) {
+          const rows = [draftStore, fileDraftStore].filter(Boolean).flatMap(store => store.list().drafts);
+          interruptedDrafts = rows.some(row => row.recoverable && prior.includes(row.id));
+          recoveryIndex.beginSession();
+        }
+      } catch { /* Recovery remains available through the document menu. */ }
     } catch { draftError = 'draft-directory-unavailable'; }
   }
   let recentFiles = null;
@@ -94,7 +104,7 @@ app.whenReady().then(async () => {
   let temporaryNumber = 0;
   const openForWriting=!!originalWriter&&!!draftStore&&(product||(!app.isPackaged&&process.argv.includes('--document-writing-open')));
   const automaticFiles=openForWriting && !!fileDraftStore;
-  const manager = createDocumentSessions({ automaticFiles, openForWriting, service, draftStore, fileDraftStore, recentFiles, images, nativeOpens,
+  const manager = createDocumentSessions({ automaticFiles, openForWriting, service, draftStore, fileDraftStore, recoveryIndex, recentFiles, images, nativeOpens,
     confirmOriginalSave: originalWriter?async(win,file)=>{
       const provider=require('./document-onedrive-policy').oneDriveLayout(path.dirname(file));
       if(!provider)return true;
@@ -147,7 +157,7 @@ app.whenReady().then(async () => {
       open:url=>shell.openExternal(url)
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {role:'appMenu'},{label:'文件',submenu:[command('新建','CmdOrCtrl+N','new'),command('打开…','CmdOrCtrl+O','open'),...(automaticFiles?[command('新建临时草稿',undefined,'draft')]:[]),
+      {role:'appMenu'},{label:'文件',submenu:[command('新建','CmdOrCtrl+N','new'),command('打开…','CmdOrCtrl+O','open'),command('最近文档…',undefined,'recents'),...(automaticFiles?[command('新建临时草稿',undefined,'draft')]:[]),
         {type:'separator'},command('保存','CmdOrCtrl+S','save'),command('另存为…','CmdOrCtrl+Shift+S','save-as'),command('导出 Markdown 副本…',undefined,'export'),
         {type:'separator'},command('关闭当前文档','CmdOrCtrl+W','close'),{role:'close',label:'关闭窗口',accelerator:'CmdOrCtrl+Shift+W'}]},
       {label:'编辑',submenu:[command('撤销','CmdOrCtrl+Z','undo'),command('重做','CmdOrCtrl+Shift+Z','redo'),{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
@@ -171,7 +181,7 @@ app.whenReady().then(async () => {
   }
   const metadata = require('../package.json');
   const buildLabel = !app.isPackaged ? '开发版' : metadata.markoraChannel === 'release' ? '正式版' : '本机测试版';
-  win.webContents.send('document-demo:ready', { readOnlyWindow, draftsEnabled: !!draftStore, draftError, openForWriting, automaticFiles,
+  win.webContents.send('document-demo:ready', { readOnlyWindow, draftsEnabled: !!draftStore, draftError, openForWriting, automaticFiles, interruptedDrafts,
     versionLabel: metadata.version + ' · ' + buildLabel });
 }).catch(() => { console.error('Document window startup failed'); app.exit(1); });
 app.on('window-all-closed', () => app.quit());

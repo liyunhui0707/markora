@@ -85,7 +85,7 @@ test('sustained writing: repeated long-document sessions preserve edits, close a
    expect((await p.evaluate(async()=>window.documentDemo.listDrafts())).drafts).toHaveLength(cycle+1);
    evidence.cycles.push({cycle,paragraphIndex,typingMs,rounds,pendingPeak:await p.evaluate(()=>window.__soakQueuePeak),sourceSha256:hash(Buffer.from(typed)),open,closed:await sample()});expect(hash(await fs.readFile(original))).toBe(hash(bytes));await progress('closed-'+cycle);
   }
-  await stop();await launch();await p.locator('#show-drafts').click();const last=retained.at(-1);
+  await stop();await launch();await clickWorkspaceControl(p,'show-drafts');const last=retained.at(-1);
   await p.locator(`[data-draft-id="${last.id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source===last.source).toBe(true);
   const restored=await snap();expect(restored.originalSave).toBeNull();expect(restored.linkedFile).toBeNull();expect(restored.canUndo).toBe(false);
   const para=p.locator('#editor .tiptap > p').first();await para.click();await settleNativeCaret(para);await para.evaluate(n=>{const r=document.createRange();r.selectNodeContents(n);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);document.dispatchEvent(new Event('selectionchange'));});

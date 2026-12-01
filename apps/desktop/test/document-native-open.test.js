@@ -95,9 +95,9 @@ function preload() {
   });
   return { api, events, dom, pending };
 }
-test('preload native opens fence composition, outstanding IPC and unknown outcomes', async () => {
+test('preload native opens fence composition, outstanding edits and unknown outcomes', async () => {
   const f = preload(); f.dom.emit('compositionstart'); assert.equal((await f.api.openNativeFile('id')).code, 'composition-active');
-  f.dom.emit('compositionend'); const first = f.api.list();
+  f.dom.emit('compositionend'); const first = f.api.edit({sessionId:'draft'});
   assert.equal((await f.api.openNativeFile('id')).code, 'document-busy');
   f.pending[0].resolve({ ok: true }); await first;
   const opened = f.api.openNativeFile('id'); f.pending[1].reject(Error('lost reply'));

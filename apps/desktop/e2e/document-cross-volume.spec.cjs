@@ -1,4 +1,4 @@
-const {clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
+const {switchWorkspaceDocument, clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
@@ -14,10 +14,10 @@ test('cross-volume writing: open, exact save/history, local and external recover
   await page.locator('#empty-open').click();await expect.poll(async()=>(await snap(page))?.originalSave?.filePath).toBe(original);const initial=await snap(page);
   const edited=await page.evaluate(async s=>window.documentDemo.sourceEdit({sessionId:s.sessionId,expectedRevision:s.revision,from:0,to:0,insert:'New 中文\r\n\r\n'}),initial);expect(edited.ok).toBe(true);
   // Select another session and back through the public UI to refresh its controller.
-  await page.locator('#new-temporary').click();await page.locator(`.session-row[data-session-id="${initial.sessionId}"]`).click();await expect.poll(async()=>(await snap(page))?.draftBackup?.state).toBe('backed-up');
+  await clickWorkspaceControl(page,'new-temporary');await switchWorkspaceDocument(page,initial.sessionId);await expect.poll(async()=>(await snap(page))?.draftBackup?.state).toBe('backed-up');
   const current=await snap(page);await page.locator('#save-original').click();await expect.poll(async()=>(await snap(page))?.dirty).toBe(false);expect(await fs.readFile(original)).toEqual(Buffer.from('\ufeff'+current.source));
   await clickWorkspaceControl(page,'format-undo');await expect.poll(async()=>(await snap(page))?.dirty).toBe(true);await clickWorkspaceControl(page,'format-redo');await expect.poll(async()=>(await snap(page))?.dirty).toBe(false);
-  await page.locator('#show-drafts').click();await expect(page.getByRole('button',{name:'查看目标卷恢复区'})).toHaveCount(1);await page.getByRole('button',{name:'查看目标卷恢复区'}).click();expect((await app.evaluate(()=>global.reveals))[0]).toContain('.markdown-recovery-');await page.screenshot({path:info.outputPath('cross-volume-recovery.png')});
+  await clickWorkspaceControl(page,'show-drafts');await expect(page.getByRole('button',{name:'查看目标卷恢复区'})).toHaveCount(1);await page.getByRole('button',{name:'查看目标卷恢复区'}).click();expect((await app.evaluate(()=>global.reveals))[0]).toContain('.markdown-recovery-');await page.screenshot({path:info.outputPath('cross-volume-recovery.png')});
   await page.locator('#close-draft-dialog').click();await createMarkdownCopy(page);await expect.poll(async()=>(await snap(page))?.confirmedCopy?.filePath).toBe(target);expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+current.source));expect(errors).toEqual([]);passed=true;
  }finally{if(app)await app.close();await fs.writeFile(info.outputPath('cross-volume-ui.json'),JSON.stringify({passed,root,dir,errors,dialogs:'controlled',physicalInput:'NOT TESTED'},null,2));}
 });

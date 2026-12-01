@@ -626,7 +626,7 @@ test('link format payloads are revision bound, readonly isolated and exactly rev
 
 test('recent preload fences composition, pending edits and unknown outcomes; validates readonly ID receipts',async()=>{
   const a=preloadFixture();a.dom.emit('compositionstart');assert.equal((await a.api.openRecent('recent')).code,'composition-active');assert.equal((await a.api.clearRecents()).code,'composition-active');assert.equal(a.pending.length,0);
-  a.dom.emit('compositionend');const pending=a.api.snapshot({sessionId:'draft'});assert.equal((await a.api.openRecent('recent')).code,'document-busy');a.pending[0].resolve({ok:true});await pending;
+  a.dom.emit('compositionend');const pending=a.api.edit({sessionId:'draft'});assert.equal((await a.api.openRecent('recent')).code,'document-busy');a.pending[0].resolve({ok:true});await pending;
   for(const result of [{ok:true,recentId:'other',snapshot:{sessionId:'new',readOnly:true}},{ok:true,recentId:'recent',snapshot:{sessionId:'new',temporary:true,readOnly:false}}]){
     const f=preloadFixture(),call=f.api.openRecent('recent');f.pending[0].resolve(result);assert.equal((await call).code,'ipc-outcome-unknown');assert.equal((await f.api.openRecent('recent')).code,'ipc-outcome-unknown');
   }

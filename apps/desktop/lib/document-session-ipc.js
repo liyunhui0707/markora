@@ -13,25 +13,25 @@ const { sourceChange } = require('./document-source-edit');
 const sourceHash = source => createHash('sha256').update(source).digest('hex');
 
 // Main-owned native selection / confirmed receipt authority; no renderer paths or policies.
-function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormatEdit = null, windowFor, chooseFile = null, createTemporary = null, allowTestCopies = false, chooseCopy = null, draftStore = null, fileDraftStore = null, revealFile = null, confirmClose = null, recentFiles = null, images = null, chooseImage = null, nativeOpens = null, confirmOriginalSave = null, openForWriting = false, automaticFiles = false }) {
+function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormatEdit = null, windowFor, chooseFile = null, createTemporary = null, allowTestCopies = false, chooseCopy = null, draftStore = null, fileDraftStore = null, recoveryIndex = null, revealFile = null, confirmClose = null, recentFiles = null, images = null, chooseImage = null, nativeOpens = null, confirmOriginalSave = null, openForWriting = false, automaticFiles = false }) {
   const bindings = new Map(), sessions = new Map(), retained = new Set(), revokedWindows=new WeakSet();
   const backups = draftStore && createDraftBackups(draftStore, (document, backup) => {
     for (const [sessionId, s] of sessions) if (s.document === document) {
       try { if (!s.sender.isDestroyed()) s.sender.send('document-demo:draft-status', { sessionId, backup }); }
       catch { /* Backup remains on disk even when renderer is gone. */ }
     }
-  }, document => images?.attachments(document) || [], fileDraftStore || draftStore);
+  }, document => images?.attachments(document) || [], fileDraftStore || draftStore, recoveryIndex);
   function draftOwner(id) {
     if(!fileDraftStore)return draftStore;
     const files=fileDraftStore.list();
     if(!files.ok)throw Error('File recovery unavailable');
     return [...files.drafts,...files.archived].some(row=>row.id===id)?fileDraftStore:draftStore;
   }
-  function invalidate(id, s) {
+  function invalidate(id, s, clean = false) {
     clearTimeout(s.autoTimer);
     clearTimeout(s.watchTimer);
     s.watcher?.close();
-    backups?.release(s.document);
+    backups?.release(s.document, clean);
     sessions.delete(id); // Revoke authority before notifying the captured owner.
     try { if (!s.sender.isDestroyed()) s.sender.send('document-demo:invalidated', { sessionId: id }); }
     catch { /* A destroyed recipient cannot receive notifications; authority is already gone. */ }
@@ -483,7 +483,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       revision: payload.expectedRevision, authorized: () => authorizedBinding(event) === binding && sessions.get(id) === s,
       service, backups, confirm: confirmClose, refreshClean:s.automatic?()=>refreshFile(s):null, autoSave: s.automatic && !s.autoError,
       save:()=>service.getOriginalState?.(s.document)?.available?saveOriginal(event,binding,id,s,payload):persistentCopy(event,binding,id,s,{...payload,expectedSha256:sourceHash(s.document.bytesForSave()),mode:'save-as'}),
-      invalidate, snapshot: () => snapshot(id, s) });
+      invalidate:(id, session) => invalidate(id, session, true), snapshot: () => snapshot(id, s) });
     if (s.closing) return reply(failure('close-in-progress'));
     if (s.copying) return reply(failure('copy-in-progress'));
     if (s.temporary && payload.operation === 'save') return reply(failure('temporary-not-persistable'));

@@ -45,7 +45,7 @@ test('local images: choose, preview, exact attachments export, reuse, readonly r
   await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setSize(1050,850);w.showInactive();});await p.screenshot({path:info.outputPath('local-images-writing.png')});
   await p.locator('#open-confirmed-copy').click();await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');await expect(loaded(p)).toHaveCount(2);
   await stop();p=await launch();await choose(target);await p.locator('#empty-open').click();await expect(loaded(p)).toHaveCount(2);await expect.poll(()=>loaded(p).first().evaluate(n=>n.naturalWidth)).toBe(240);
-  await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();await expect(loaded(p)).toHaveCount(2);
+  await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();await expect(loaded(p)).toHaveCount(2);
   const recovered=await current(p);expect(recovered.source).toBe(exported.source);expect(recovered.confirmedCopy??null).toBeNull();expect(recovered.canUndo).toBe(false);
   await stop();expect(faults).toEqual([]);expect(requests).toEqual([]);passed=true;
   await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({ok:true,root,exits,originalUnchanged:true,pngSha256:crypto.createHash('sha256').update(png).digest('hex'),exportSha256:exported.confirmedCopy.sha256,attachmentCount:2,readonlyReopen:true,draftRecovery:true,requests,nativeDialogs:'controlled',nativeIME:'NOT VERIFIED'},null,2));

@@ -1,4 +1,4 @@
-const {clickWorkspaceControl, workspaceControl} = require('./helpers/document-workspace-control.cjs');
+const {switchWorkspaceDocument, clickWorkspaceControl, workspaceControl} = require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy}=require('./helpers/document-file-actions.cjs');
 const { test, expect, _electron: electron } = require('@playwright/test');
 const { authorMixedDocument } = require('./common-authoring.cjs');
@@ -160,7 +160,7 @@ test('installed document app: exclusive export, readonly reopen, restart and dra
     await expect(page.locator('#copy-operation-alert')).toContainText('同名目标已存在');
     await page.locator('#open-confirmed-copy').click(); await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
     expect((await snapshot(page, await page.locator('#documents').inputValue())).source).toBe(exported.source);
-    await page.locator('#document-info > summary').click(); await page.locator('#documents').selectOption(id); await page.keyboard.press('Escape');
+    await switchWorkspaceDocument(page,id);
     await page.locator('#editor p').first().click(); await page.keyboard.press('End'); await page.keyboard.insertText(' Later draft.');
     await expect.poll(async () => (await snapshot(page, id)).source.includes('Later draft.')).toBe(true);
     expected = (await snapshot(page, id)).source;
@@ -173,7 +173,7 @@ test('installed document app: exclusive export, readonly reopen, restart and dra
     await page.screenshot({ path: info.outputPath('installed-writing.png') });
     await close();
     page = await launch();
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await page.locator(`[data-draft-id="${draftId}"]`).getByRole('button', { name: '恢复副本' }).click();
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'true');
     const restored = await snapshot(page, await page.locator('#documents').inputValue());

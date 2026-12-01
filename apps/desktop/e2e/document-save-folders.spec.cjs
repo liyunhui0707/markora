@@ -30,11 +30,11 @@ test('nested save: edit original copy, export, reopen, refusal and cancellation 
   await save();await expect.poll(async()=>(await snap())?.copyState?.code).toBe('target-exists');
   expect(await fs.readFile(target)).toEqual(exported);await expect(p.locator('#copy-summary-compact')).toContainText('另存新文件.md');
   await app.evaluate(({dialog})=>{dialog.showSaveDialog=async()=>({canceled:true});});
-  await save();await expect(p.locator('#copy-operation-alert')).toContainText('操作已取消');
+  await save();await expect(p.locator('#copy-operation-alert')).not.toContainText('操作已取消');
   await clickWorkspaceControl(p,'format-undo');await expect.poll(async()=>(await snap())?.source).not.toContain('original.X');
   await clickWorkspaceControl(p,'format-redo');await expect.poll(async()=>(await snap())?.source).toBe(draft.source);
   await app.evaluate(({dialog},target)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[target]});},target);
-  await p.locator('#open-file').click();await expect.poll(async()=>(await snap())?.readOnly).toBe(true);
+  await clickWorkspaceControl(p,'open-file');await expect.poll(async()=>(await snap())?.readOnly).toBe(true);
   expect((await snap()).source).toBe(draft.source);expect(await fs.readFile(original)).toEqual(bytes);expect(await fs.readFile(target)).toEqual(exported);
   await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1200,800);w.showInactive();});
   await p.screenshot({path:info.outputPath('nested-save-reopened.png')});expect(faults).toEqual([]);expect(requests).toEqual([]);

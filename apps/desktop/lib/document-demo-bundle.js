@@ -19759,9 +19759,9 @@
           running = false;
           close2();
           focus2();
-        } else byId2("comparison-status").textContent = r?.code === "comparison-stale" ? "\u78C1\u76D8\u6216\u5F53\u524D\u5199\u4F5C\u5728\u6838\u5BF9\u540E\u518D\u6B21\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\u3002" : "\u672A\u80FD\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF1B\u8BF7\u68C0\u67E5\u4FA7\u680F\u6216\u91CD\u65B0\u6838\u5BF9\u3002";
+        } else byId2("comparison-status").textContent = r?.code === "comparison-stale" ? "\u78C1\u76D8\u6216\u5F53\u524D\u5199\u4F5C\u5728\u6838\u5BF9\u540E\u518D\u6B21\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\u3002" : "\u672A\u80FD\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF1B\u8BF7\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\u6216\u91CD\u65B0\u6838\u5BF9\u3002";
       } catch {
-        byId2("comparison-status").textContent = "\u6253\u5F00\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u68C0\u67E5\u4FA7\u680F\uFF0C\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002";
+        byId2("comparison-status").textContent = "\u6253\u5F00\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\uFF0C\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002";
       } finally {
         running = false;
         buttons();
@@ -19927,7 +19927,7 @@
           const result = await open(request);
           if (!result?.ok) {
             if (["linked-action-unknown", "ipc-outcome-unknown"].includes(result?.code)) unknown.add(c.selected);
-            messages2.set(c.selected, unknown.has(c.selected) ? "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u68C0\u67E5\u4FA7\u680F\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002" : result?.code === "session-limit" ? "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\uFF0C\u8BF7\u5173\u95ED\u4E00\u4EFD\u540E\u518D\u6253\u5F00\u78C1\u76D8\u7248\u3002" : "\u672A\u6253\u5F00\u78C1\u76D8\u7248\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6216\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002");
+            messages2.set(c.selected, unknown.has(c.selected) ? "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002" : result?.code === "session-limit" ? "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\uFF0C\u8BF7\u5173\u95ED\u4E00\u4EFD\u540E\u518D\u6253\u5F00\u78C1\u76D8\u7248\u3002" : "\u672A\u6253\u5F00\u78C1\u76D8\u7248\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6216\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002");
             rerender();
           }
           return;
@@ -20033,8 +20033,7 @@
       if (event.key === "F6" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const editor2 = context().editor;
         const groups = [
-          ["document-sidebar", visible(byId2("session-filter")) ? byId2("session-filter") : byId2("new-temporary")],
-          ["document-header", byId2("toggle-session-sidebar")],
+          ["document-header", byId2("document-info").hidden ? byId2("file-actions-toggle") : byId2("document-info").querySelector("summary")],
           ["writing-toolbar", byId2("format-block")],
           ["document-scroll", editor2?.view.dom || byId2("empty-new")],
           ["document-outline", byId2("outline-filter")]
@@ -20044,9 +20043,6 @@
         const next = at < 0 ? event.shiftKey ? groups.length - 1 : 0 : (at + (event.shiftKey ? -1 : 1) + groups.length) % groups.length;
         event.preventDefault();
         groups[next][1].focus({ preventScroll: true });
-      } else if (event.key === "Escape" && globalThis.matchMedia?.("(max-width: 760px)").matches && byId2("writing-app").dataset.sidebar === "open") {
-        event.preventDefault();
-        byId2("close-session-sidebar").click();
       }
     });
     function sync() {
@@ -20084,7 +20080,7 @@
     "file-unavailable": "\u6587\u4EF6\u5DF2\u4E0D\u5B58\u5728\u3002",
     "read-failed": "\u65E0\u6CD5\u8BFB\u53D6\u6587\u4EF6\uFF0C\u8BF7\u68C0\u67E5\u8BBF\u95EE\u6743\u9650\u3002",
     "native-file-changed": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\uFF0C\u5DF2\u6253\u5F00\u7684\u539F\u6587\u548C\u8349\u7A3F\u5747\u4FDD\u7559\u3002\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u4EE5\u8BFB\u53D6\u65B0\u7248\u3002",
-    "ipc-outcome-unknown": "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u68C0\u67E5\u4FA7\u680F\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002"
+    "ipc-outcome-unknown": "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002"
   };
   function createNativeOpenView({ api: api2, byId: byId2, canOpen, open }) {
     let enabled = false, running = false, manual = false, requests = [], overflow = 0, message = "", refreshEpoch = 0;
@@ -21746,7 +21742,7 @@
       button.disabled = !!blocked();
       if (run3 && context().controller) {
         const c = context(), s = c.controller.state();
-        button.disabled = !!(inFlight || c.loading || c.invalid || s.locked || s.historyPending || s.compositionInvalid || s.recoveryRecords.length);
+        button.disabled = !!(inFlight || c.loading || c.invalid || c.nativeComposing || s.composing || s.locked || s.historyPending || s.compositionInvalid || s.recoveryRecords.length);
       }
     }
     async function close2() {
@@ -65845,7 +65841,8 @@ ${receipt.filePath}` : ""}`;
       byId2("export-copy").disabled = !!reason && !transient;
       byId2("test-copy-reason").textContent = confirmation ? "\u8BF7\u786E\u8BA4\u5185\u5BB9\u540E\u9009\u62E9\u4F4D\u7F6E\uFF0C\u6216\u53D6\u6D88\u8FD4\u56DE\u7F16\u8F91\u3002" : reason ? `\u6682\u4E0D\u80FD\u53E6\u5B58\u6587\u4EF6\uFF08${reason}\uFF09\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\u3002` : "";
       byId2("test-copy-confirmation").hidden = !confirmation || confirmation.persistent || confirmation.sessionId !== c.selected;
-      const receipt = receipts.get(c.selected) || s.confirmed.copyState;
+      const latest = receipts.get(c.selected) || s.confirmed.copyState;
+      const receipt = latest?.code === "create-cancelled" && latest.created === false ? null : latest;
       const confirmed = receipt?.ok === true && receipt.state === "created-confirmed";
       if (confirmed) confirmedReceipts.set(c.selected, { ...receipt });
       const last = confirmedReceipts.get(c.selected);
@@ -65925,7 +65922,7 @@ ${receipt.filePath}` : "") : reason && !confirmation ? {
           unknown.add(q.sessionId);
           receipts.set(q.sessionId, { ...r?.copy, ok: false, code: r?.code || "copy-outcome-unknown", state: "create-outcome-unknown", created: null });
         } else {
-          receipts.set(q.sessionId, r.ok ? r.copy : { ...r.copy, ok: false, code: r.code || r.copy?.code });
+          if (r.code !== "create-cancelled" || r.copy?.created !== false) receipts.set(q.sessionId, r.ok ? r.copy : { ...r.copy, ok: false, code: r.code || r.copy?.code });
           q.controller.refresh(r);
           return r.ok === true;
         }
@@ -66028,7 +66025,7 @@ SHA-256: ${last.sha256}` : "";
           notices.set(c.selected, "\u4FDD\u5B58\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u8349\u7A3F\uFF0C\u5E76\u67E5\u770B\u201C\u8349\u7A3F\u201D\u4E2D\u7684\u4FDD\u5B58\u7248\u672C\u3002");
         } else {
           c.controller.refresh(r);
-          if (!r.ok && !r.snapshot.originalSave?.receipt) notices.set(c.selected, r.code === "save-cancelled" ? "\u5DF2\u53D6\u6D88\u4FDD\u5B58\u3002" : `\u6682\u672A\u4FDD\u5B58\uFF08${r.code}\uFF09\uFF0C\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\u3002`);
+          if (!r.ok && r.code !== "save-cancelled" && !r.snapshot.originalSave?.receipt) notices.set(c.selected, `\u6682\u672A\u4FDD\u5B58\uFF08${r.code}\uFF09\uFF0C\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\u3002`);
           return r.ok === true;
         }
       } catch {
@@ -66925,28 +66922,6 @@ SHA-256: ${last.sha256}` : "";
       const { loading: loading3, state: s } = context();
       return loading3 || s?.pending > 0 || s?.historyPending || s?.composing || s?.compositionInvalid;
     };
-    const media = globalThis.matchMedia?.("(max-width: 760px)");
-    function sidebar(open) {
-      byId2("writing-app").dataset.sidebar = open ? "open" : "closed";
-      byId2("toggle-session-sidebar").setAttribute("aria-expanded", String(open));
-      byId2("sidebar-scrim").hidden = !open || !media?.matches;
-      byId2("document-sidebar").inert = !open;
-    }
-    for (const id2 of ["toggle-session-sidebar", "close-session-sidebar", "sidebar-scrim"]) {
-      byId2(id2).onpointerdown = (event) => {
-        if (blocked()) event.preventDefault();
-      };
-      byId2(id2).onclick = () => {
-        if (!enabled || blocked()) return;
-        const open = id2 === "toggle-session-sidebar" && byId2("writing-app").dataset.sidebar !== "open";
-        sidebar(open);
-        if (!open) byId2("toggle-session-sidebar").focus();
-        else (byId2("session-filter-label").hidden ? byId2("new-temporary") : byId2("session-filter")).focus();
-      };
-    }
-    byId2("document-sidebar").addEventListener("pointerdown", (event) => {
-      if (blocked()) event.preventDefault();
-    });
     byId2("session-filter").oninput = () => syncNavigation();
     byId2("empty-new").onclick = () => {
       if (enabled && !blocked()) byId2("new-temporary").click();
@@ -66960,6 +66935,7 @@ SHA-256: ${last.sha256}` : "";
       button.onclick = () => {
         if (!enabled || blocked() || button.disabled) return;
         byId2("document-info").open = false;
+        actions2.open = false;
         dialog.showModal();
         button.setAttribute("aria-expanded", "true");
         if (buttonId === "show-drafts") void refreshDrafts();
@@ -66976,7 +66952,10 @@ SHA-256: ${last.sha256}` : "";
         event.preventDefault();
         close2();
       });
-      dialog.addEventListener("close", () => button.setAttribute("aria-expanded", "false"));
+      dialog.addEventListener("close", () => {
+        button.setAttribute("aria-expanded", "false");
+        if (!actions2.open && !doc4.querySelector("dialog[open]")) byId2("file-actions-toggle").focus();
+      });
     }
     const confirmation = byId2("copy-confirm-dialog");
     confirmation.addEventListener("cancel", (event) => {
@@ -67019,7 +66998,7 @@ SHA-256: ${last.sha256}` : "";
       sourceView2?.close();
       for (const [, id2] of panels) if (byId2(id2).open) byId2(id2).close();
       byId2("document-info").open = false;
-      if (media?.matches) sidebar(false);
+      actions2.open = false;
     }
     function navigate(id2) {
       const run3 = () => {
@@ -67064,7 +67043,7 @@ SHA-256: ${last.sha256}` : "";
         if (label.textContent !== option.textContent) label.textContent = option.textContent;
         const current = String(id2 === confirmed?.sessionId);
         if (button.getAttribute("aria-current") !== current) button.setAttribute("aria-current", current);
-        button.disabled = !!((c.run ? c.loading || c.state?.locked && !canNavigatePaused(c.state) || c.state?.compositionInvalid || c.state?.historyPending : blocked()) || select.disabled || c.unavailable?.(id2));
+        button.disabled = !!((c.run ? c.loading || c.state?.locked && !canNavigatePaused(c.state) || c.state?.composing || c.state?.compositionInvalid || c.state?.historyPending : blocked()) || select.disabled || c.unavailable?.(id2));
         const detailText = c.unavailable?.(id2) ? "\u4F1A\u8BDD\u5DF2\u4E0D\u53EF\u7528" : c.pendingSession === id2 ? "\u6B63\u5728\u5207\u6362\u2026" : m?.detail || (m?.temporary ? "\u72EC\u7ACB\u8349\u7A3F" : m?.readOnly ? "\u539F\u6587\u53EA\u8BFB" : "\u5DF2\u6253\u5F00\u6587\u6863");
         if (detail.textContent !== detailText) detail.textContent = detailText;
         detail.hidden = !c.unavailable?.(id2) && c.pendingSession !== id2;
@@ -67090,7 +67069,7 @@ SHA-256: ${last.sha256}` : "";
       byId2("show-drafts").disabled = !!blocked() || byId2("draft-recovery-panel").hidden;
       byId2("show-details").disabled = !!blocked() || !s;
       byId2("empty-new").disabled = !!blocked() || byId2("new-temporary").disabled;
-      for (const id2 of ["toggle-session-sidebar", "close-session-sidebar", "session-filter", "sidebar-scrim"]) byId2(id2).disabled = !!(context().loading || s?.historyPending || s?.compositionInvalid || s?.composing);
+      byId2("session-filter").disabled = !!(context().loading || s?.historyPending || s?.compositionInvalid || s?.composing);
       let count2 = characterCounts.get(current);
       if (current && count2 === void 0) {
         count2 = current.source.replace(/\s/gu, "").length.toLocaleString();
@@ -67122,9 +67101,9 @@ SHA-256: ${last.sha256}` : "";
     return { sync, closePanels, configure() {
       enabled = true;
       byId2("writing-app").hidden = false;
-      byId2("sidebar-actions").append(byId2("new-temporary"), byId2("open-file"));
-      byId2("sidebar-bottom").append(byId2("show-drafts"));
-      byId2("header-start").append(byId2("document-info"));
+      byId2("titlebar-actions").append(byId2("new-temporary"), byId2("open-file"));
+      byId2("file-actions-content").prepend(byId2("show-drafts"));
+      byId2("header-start").append(byId2("document-info"), byId2("titlebar-actions"));
       byId2("header-end").prepend(byId2("writing-actions"));
       byId2("writing-actions").append(byId2("file-actions"));
       byId2("writing-app").prepend(byId2("document-header"));
@@ -67133,7 +67112,7 @@ SHA-256: ${last.sha256}` : "";
       byId2("reading-mode").hidden = true;
       byId2("writing-toolbar").prepend(byId2("format-toolbar"));
       byId2("copy-feedback").append(byId2("copy-summary-compact"), byId2("confirmed-copy-actions"));
-      byId2("document-scroll").append(byId2("native-open-panel"), byId2("original-save-status"), byId2("copy-feedback"), byId2("copy-operation-alert"), byId2("viewer-status"), byId2("input-alerts"), byId2("empty-state"), byId2("editor"));
+      byId2("document-scroll").append(byId2("startup-recovery"), byId2("native-open-panel"), byId2("original-save-status"), byId2("copy-feedback"), byId2("copy-operation-alert"), byId2("viewer-status"), byId2("input-alerts"), byId2("empty-state"), byId2("editor"));
       byId2("writing-footer").prepend(byId2("writing-status"));
       byId2("document-switcher").append(byId2("documents"));
       byId2("draft-dialog-content").append(byId2("draft-recovery-panel"));
@@ -67143,8 +67122,6 @@ SHA-256: ${last.sha256}` : "";
       byId2("document-details-content").append(byId2("linked-file-card"), byId2("original-save-receipt"), byId2("test-copy-panel"));
       confirmation.append(byId2("test-copy-confirmation"));
       for (const id2 of ["composition-status", "composition-warning", "composition-copy-panel", "input-pressure-panel", "recovery-panel"]) byId2("input-alerts").append(byId2(id2));
-      sidebar(!media?.matches);
-      media?.addEventListener("change", () => sidebar(!media.matches));
       reading?.configure();
       sourceView2?.configure();
       sync();
@@ -67152,18 +67129,17 @@ SHA-256: ${last.sha256}` : "";
   }
 
   // lib/document-recent-view.mjs
-  function createRecentView({ api: api2, byId: byId2, context, open, restore }) {
+  function createRecentView({ api: api2, byId: byId2, context, open }) {
     let openForWriting = false;
-    let enabled = false, draftsEnabled = false, busy = false, refreshing = false, sequence = 0;
+    let enabled = false, busy = false, refreshing = false, sequence = 0;
     const dialog = byId2("recent-dialog");
     const blocked = () => {
       const c = context(), s = c.state;
       return busy || refreshing || c.loading || c.invalid || s?.pending || s?.historyPending || s?.composing || s?.compositionInvalid || s?.locked || s?.recoveryRecords?.length;
     };
     function sync() {
-      for (const id2 of ["show-recents", "refresh-recents", "clear-recents", "welcome-drafts"]) byId2(id2).disabled = !enabled || !!blocked() || id2 === "welcome-drafts" && !draftsEnabled;
-      for (const id2 of ["welcome-recent-list", "recent-list", "welcome-draft-list"])
-        for (const button of byId2(id2).querySelectorAll("button")) button.disabled = !!blocked() || button.dataset.unavailable === "true";
+      for (const id2 of ["show-recents", "refresh-recents", "clear-recents"]) byId2(id2).disabled = !enabled || !!blocked();
+      for (const button of byId2("recent-list").querySelectorAll("button")) button.disabled = !!blocked() || button.dataset.unavailable === "true";
     }
     function close2() {
       dialog.close();
@@ -67178,6 +67154,7 @@ SHA-256: ${last.sha256}` : "";
         await fn();
       } finally {
         busy = false;
+        sync();
         await refresh();
       }
     }
@@ -67198,37 +67175,26 @@ SHA-256: ${last.sha256}` : "";
       return button;
     }
     async function refresh() {
-      if (!enabled || busy) return;
+      if (!enabled || busy || !dialog.open) return;
       const serial = ++sequence;
       refreshing = true;
       sync();
       try {
-        const [recent, drafts2] = await Promise.all([api2.listRecents(), draftsEnabled ? api2.listDrafts() : null]);
+        const recent = await api2.listRecents();
         if (serial !== sequence) return;
-        for (const id2 of ["welcome-recent-list", "recent-list", "welcome-draft-list"]) byId2(id2).replaceChildren();
+        const panel = byId2("recent-list");
+        panel.replaceChildren();
         const entries = recent.ok ? recent.entries : [];
-        for (const [id2, limit] of [["welcome-recent-list", 6], ["recent-list", 12]]) {
-          const panel = byId2(id2);
-          for (const e of entries.slice(0, limit)) {
-            const button = row(panel, e.label, e.location, () => open(e.id));
-            button.dataset.recentId = e.id;
-          }
+        for (const e of entries.slice(0, 12)) {
+          const button = row(panel, e.label, e.location, () => open(e.id));
+          button.dataset.recentId = e.id;
         }
         const status = recent.ok ? entries.length ? openForWriting ? "\u70B9\u51FB\u540E\u91CD\u65B0\u9A8C\u8BC1\u6587\u4EF6\u5E76\u5F00\u59CB\u5199\u4F5C\uFF1B\u5F53\u524D\u6587\u6863\u4FDD\u7559\u3002" : "\u70B9\u51FB\u540E\u4EE5\u53EA\u8BFB\u65B9\u5F0F\u91CD\u65B0\u9A8C\u8BC1\u5E76\u6253\u5F00\u3002" : "\u5C1A\u65E0\u6700\u8FD1\u6587\u6863\u3002\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u9009\u62E9\u4E00\u4EFD Markdown \u5F00\u59CB\u3002" : "\u6700\u8FD1\u5217\u8868\u6682\u4E0D\u53EF\u7528\uFF0C\u5DF2\u6709\u8BB0\u5F55\u4FDD\u7559\u3002\u4ECD\u53EF\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u9009\u62E9\u6587\u4EF6\u3002";
-        byId2("welcome-recent-status").textContent = status;
         byId2("recent-status").textContent = status;
-        const available = drafts2?.ok ? drafts2.drafts : [];
-        for (const d of available.slice(0, 3)) {
-          const detail = d.active ? "\u5DF2\u5728\u5F53\u524D\u7A97\u53E3\u6253\u5F00" : d.warning ? "\u8F83\u65B0\u5907\u4EFD\u672A\u786E\u8BA4 \xB7 \u53EF\u6062\u590D\u5DF2\u9A8C\u8BC1\u6B63\u6587" : d.recoverable ? "\u672C\u5730\u8349\u7A3F \xB7 " + new Date(d.time).toLocaleString() : "\u5907\u4EFD\u9700\u8981\u68C0\u67E5";
-          const button = row(byId2("welcome-draft-list"), d.label, detail, () => restore(d.id), d.active || !d.recoverable);
-          button.dataset.draftId = d.id;
-        }
-        byId2("welcome-draft-status").textContent = !draftsEnabled ? "\u672C\u5730\u8349\u7A3F\u4E0D\u53EF\u7528\u3002" : !drafts2?.ok ? "\u8349\u7A3F\u5217\u8868\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728\u300C\u8349\u7A3F\u300D\u4E2D\u67E5\u770B\u8BE6\u60C5\u3002" : available.length ? "\u6062\u590D\u4E3A\u72EC\u7ACB\u8349\u7A3F\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u4E0D\u53D8\u3002" : "\u6682\u65E0\u5F85\u6062\u590D\u8349\u7A3F\u3002";
       } catch {
         if (serial !== sequence) return;
-        for (const id2 of ["welcome-recent-list", "recent-list", "welcome-draft-list"]) byId2(id2).replaceChildren();
-        byId2("welcome-recent-status").textContent = byId2("recent-status").textContent = "\u5217\u8868\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u5237\u65B0\u3002\u5F53\u524D\u6587\u6863\u4FDD\u6301\u4E0D\u53D8\u3002";
-        byId2("welcome-draft-status").textContent = "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u5728\u300C\u8349\u7A3F\u300D\u4E2D\u67E5\u770B\u3002";
+        byId2("recent-list").replaceChildren();
+        byId2("recent-status").textContent = "\u5217\u8868\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u5237\u65B0\u3002";
       } finally {
         if (serial === sequence) {
           refreshing = false;
@@ -67238,6 +67204,7 @@ SHA-256: ${last.sha256}` : "";
     }
     byId2("show-recents").onclick = () => {
       if (!enabled || blocked()) return;
+      byId2("file-actions").open = false;
       dialog.showModal();
       byId2("show-recents").setAttribute("aria-expanded", "true");
       void refresh();
@@ -67251,9 +67218,6 @@ SHA-256: ${last.sha256}` : "";
       close2();
     });
     byId2("refresh-recents").onclick = refresh;
-    byId2("welcome-drafts").onclick = () => {
-      if (!blocked()) byId2("show-drafts").click();
-    };
     byId2("clear-recents").onclick = async () => {
       if (blocked()) return;
       busy = true;
@@ -67264,6 +67228,7 @@ SHA-256: ${last.sha256}` : "";
       } catch {
       } finally {
         busy = false;
+        sync();
         await refresh();
       }
       if (!ok3) byId2("recent-status").textContent = "\u6E05\u7A7A\u7ED3\u679C\u672A\u786E\u8BA4\uFF0C\u8BB0\u5F55\u4FDD\u7559\uFF0C\u4E0D\u81EA\u52A8\u91CD\u8BD5\u3002Markdown \u6587\u4EF6\u672A\u6539\u53D8\u3002";
@@ -67271,8 +67236,7 @@ SHA-256: ${last.sha256}` : "";
     return { sync, refresh, configure(data2) {
       openForWriting = data2.openForWriting === true;
       enabled = true;
-      draftsEnabled = data2.draftsEnabled === true;
-      void refresh();
+      sync();
     } };
   }
 
@@ -67802,8 +67766,8 @@ SHA-256: ${last.sha256}` : "";
   var writingShell = createWritingShell({ byId, reading: readingView, sourceView, context: () => ({ state: controller?.state(), loading: loading2, selected, pendingSession, unavailable: (id2) => lifecycles.has(id2), run: (label, action) => fileIntent.run(label, action, { navigation: true }) }), refreshDrafts: () => draftView.refresh() });
   var findView = createFindView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }) });
   var typingTimer = null;
-  var draftView = createDraftView({ api, byId, context: () => ({ typing: typingTimer !== null, hasSession: (id2) => [...byId("documents").options].some((o) => o.value === id2), state: controller?.state(), loading: loading2, invalid: activeInvalid() }), restore: (id2) => openDocument(true, false, id2) });
-  var recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading: loading2, invalid: activeInvalid() }), open: (id2) => openDocument(false, false, null, null, id2), restore: (id2) => openDocument(true, false, id2) });
+  var draftView = createDraftView({ api, byId, restore: (id2) => openDocument(true, false, id2), context: () => ({ typing: typingTimer !== null, hasSession: (id2) => [...byId("documents").options].some((o) => o.value === id2), state: controller?.state(), loading: loading2, invalid: activeInvalid() }) });
+  var recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading: loading2, invalid: activeInvalid() }), open: (id2) => openDocument(false, false, null, null, id2) });
   var nameView = createNameView({
     api,
     byId,
@@ -68055,7 +68019,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("readonly-badge").title = temporary ? "\u672C\u5730\u5907\u4EFD\u4E0E\u53E6\u5B58\u6587\u4EF6\u662F\u4E0D\u540C\u72B6\u6001\uFF0C\u8BF7\u67E5\u770B\u65C1\u8FB9\u7684\u5907\u4EFD\u63D0\u793A\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u7F16\u8F91\u526F\u672C\u53EF\u901A\u8FC7\u4FDD\u5B58\u6309\u94AE\u5199\u56DE\u652F\u6301\u7684\u672C\u5730\u6587\u4EF6\u3002";
       byId("document-info-note").textContent = temporary ? current.originalSave?.available ? current.automaticSave ? "\u6B63\u6587\u81EA\u52A8\u4FDD\u5B58\u3002\u78C1\u76D8\u53D8\u5316\u65F6\u81EA\u52A8\u6838\u5BF9\uFF1B\u53D1\u751F\u51B2\u7A81\u53EF\u5728\u8BE6\u60C5\u4E2D\u6BD4\u8F83\u7248\u672C\u3002" : "\u5DF2\u5173\u8054\u6587\u4EF6\u3002\u70B9\u51FB\u4FDD\u5B58\u5199\u56DE\u6587\u4EF6\u3002" : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? "Limited writing. Test copies are disposable; this document remains Not saved." : "Limited paragraph writing. No save or export is available." : "\u539F\u6587\u4EF6\u53EA\u8BFB\u3002\u6682\u4E0D\u652F\u6301\u7684 Markdown \u683C\u5F0F\u6309\u539F\u6587\u663E\u793A\u3002";
       byId("temporary-notice").hidden = !temporary;
-      byId("documents").hidden = byId("documents").options.length < 2;
+      byId("documents").hidden = true;
       document.title = fileWindowTitle(current);
       if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus("");
       else if (navigationError || activeInvalid() || s.locked) viewerStatus("Editing unavailable: " + (navigationError || lifecycleCode(selected) || s.code) + ". Retained input copies remain in this window.", true);
@@ -68110,7 +68074,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (!routineInput(s)) endTyping();
     else if (s.pending) {
       if (typingTimer === null) {
-        for (const button of document.querySelectorAll(":is(#document-sidebar, #writing-toolbar) button:enabled")) {
+        for (const button of document.querySelectorAll(":is(#document-header, #writing-toolbar) button:enabled")) {
           button.setAttribute("data-typing-enabled", "");
         }
         document.body.setAttribute("data-typing", "");
@@ -68182,11 +68146,19 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     view.dom.blur();
     return false;
   }
-  function install(snapshot, selection = { from: 1, to: 1 }) {
+  var readingPositions = /* @__PURE__ */ new Map();
+  function install(snapshot, selection) {
     endTyping();
     presentation.clear();
     if (lifecycles.has(snapshot.sessionId)) throw Error("Blocked session");
     projectSource(snapshot.source);
+    if (readOnlyWindow && editor && selected && selected !== snapshot.sessionId) {
+      const { from: from2, to } = editor.state.selection;
+      readingPositions.set(selected, { revision: controller.state().confirmed.revision, from: from2, to, top: byId("document-scroll").scrollTop });
+    }
+    const position2 = readingPositions.get(snapshot.sessionId);
+    const resume = !selection && position2?.revision === snapshot.revision ? position2 : null;
+    selection ??= resume || { from: 1, to: 1 };
     controller?.dispose();
     selected = snapshot.sessionId;
     compositionView = null;
@@ -68225,7 +68197,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
         content: projectSource(snapshot.source).doc,
         enableInputRules: false,
         enablePasteRules: false,
-        extensions: [...documentEditorExtensions((view, position2) => applyTaskToggle(view, position2, { controller, loading: loading2, invalid: activeInvalid() }), imagePreviews.nodeView), gate],
+        extensions: [...documentEditorExtensions((view, position3) => applyTaskToggle(view, position3, { controller, loading: loading2, invalid: activeInvalid() }), imagePreviews.nodeView), gate],
         editorProps: {
           attributes: { tabindex: "0" },
           handleDoubleClickOn: (_view, _pos, node2, nodePos, event) => ["documentPreview", "inlineDocumentPreview"].includes(node2.type.name) && !event.target.closest("button") && openCurrentBlock(nodePos),
@@ -68318,6 +68290,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       });
     } else resetSource(snapshot.source, selection);
     render5(controller.state());
+    if (resume) byId("document-scroll").scrollTop = resume.top;
   }
   async function load() {
     const id2 = byId("documents").value, s = controller?.state();
@@ -68457,6 +68430,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     copyActionsView.release(copyId);
     options[index2]?.remove();
     drafts.delete(id2);
+    readingPositions.delete(id2);
     controller?.dispose();
     controller = null;
     selected = null;
@@ -68507,6 +68481,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       "input-pressure-source",
       "save-version-list"
     ]) byId(name2).textContent = "";
+    viewerStatus("");
     document.body.dataset.documentState = "empty";
     document.title = "Markora";
     byId("empty-state").hidden = false;
@@ -68569,15 +68544,14 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (controller) render5(controller.state());
     else writingShell.sync();
     recentView.sync();
-    viewerStatus(editingCopy ? "\u6B63\u5728\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\u2026" : temporary ? "\u6B63\u5728\u65B0\u5EFA\u8349\u7A3F\u2026" : "\u6B63\u5728\u6253\u5F00\u2026");
     let candidate = null, reused = false;
     try {
       const r = await (comparedRequest ? api.editComparedFile({ sessionId: comparedRequest.sessionId, expectedRevision: comparedRequest.expectedRevision, comparisonToken: comparedRequest.comparisonToken }) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary === "file" ? api.newFile() : temporary ? api.newTemporary() : api.openFile());
       if (epoch !== switchEpoch) return;
       if (confirmedCopy && lifecycles.has(confirmedCopy.sessionId) || linkedRequest && lifecycles.has(linkedRequest.sessionId) || comparedRequest && lifecycles.has(comparedRequest.sessionId)) throw Error("Source session invalidated");
       if (!r.ok) {
+        if (["create-cancelled", "open-cancelled"].includes(r.code)) return r;
         const messages2 = {
-          "create-cancelled": "\u5DF2\u53D6\u6D88\u65B0\u5EFA\u3002",
           "EEXIST": "\u6587\u4EF6\u540D\u5DF2\u5B58\u5728\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u540D\u79F0\u3002",
           "recent-file-unavailable": "\u6700\u8FD1\u6587\u6863\u5DF2\u53D8\u5316\u3001\u88AB\u79FB\u52A8\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002",
           "recents-unavailable": "\u6700\u8FD1\u5217\u8868\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u9009\u62E9\u6587\u4EF6\u3002",
@@ -68587,7 +68561,6 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           "draft-unreadable": "\u8349\u7A3F\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u539F\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002",
           "draft-read-failed": "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF0C\u539F\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002",
           "draft-unavailable": "\u8349\u7A3F\u5DF2\u4E0D\u53EF\u7528\u3002",
-          "open-cancelled": "\u5DF2\u53D6\u6D88\u6253\u5F00\u3002",
           "file-unavailable": "\u6240\u9009\u6587\u4EF6\u5DF2\u4E0D\u5B58\u5728\u3002",
           "read-failed": "\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u3002",
           "unsupported-encoding": "\u76EE\u524D\u4EC5\u652F\u6301 UTF-8 Markdown\u3002",
@@ -68602,7 +68575,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           "source-hash-mismatch": "\u65E0\u6CD5\u9A8C\u8BC1\u5DF2\u6253\u5F00\u7684\u5185\u5BB9\u3002",
           "stale-revision": "\u5DF2\u6253\u5F00\u7684\u6587\u6863\u4FEE\u8BA2\u53D1\u751F\u53D8\u5316\u3002",
           "comparison-stale": "\u78C1\u76D8\u6216\u5F53\u524D\u5199\u4F5C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002",
-          "comparison-outcome-unknown": "\u6838\u5BF9\u64CD\u4F5C\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u68C0\u67E5\u4FA7\u680F\u3002",
+          "comparison-outcome-unknown": "\u6838\u5BF9\u64CD\u4F5C\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u67E5\u770B\u5DF2\u6253\u5F00\u6587\u6863\u3002",
           "external-change": "\u6587\u4EF6\u5728\u8BFB\u53D6\u671F\u95F4\u53D1\u751F\u53D8\u5316\u3002",
           "session-limit": "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\u3002"
         };
@@ -68624,7 +68597,8 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       option.value = candidate.sessionId;
       option.textContent = candidate.label;
       if (![...byId("documents").options].some((o) => o.value === candidate.sessionId)) byId("documents").append(option);
-      install(candidate);
+      if (!(reused && previous4?.sessionId === candidate.sessionId && previous4.revision === candidate.revision && previous4.source === candidate.source)) install(candidate);
+      else controller.refresh(r);
       byId("document-info").hidden = false;
       writingShell.closePanels();
       byId("empty-state").hidden = true;
@@ -68633,7 +68607,10 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       if (!comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous4?.readOnly && previous4.sessionId !== candidate.sessionId) {
         try {
           const closed = await api.close({ sessionId: previous4.sessionId, expectedRevision: previous4.revision });
-          if (closed.ok) [...byId("documents").options].find((o) => o.value === previous4.sessionId)?.remove();
+          if (closed.ok) {
+            readingPositions.delete(previous4.sessionId);
+            [...byId("documents").options].find((o) => o.value === previous4.sessionId)?.remove();
+          }
         } catch {
         }
       }
@@ -68721,6 +68698,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (action === "close" && dismissPassivePanels(byId)) return;
     if (["new", "open", "save-as", "export"].includes(action)) dismissPassivePanels(byId);
     if (document.querySelector("dialog[open]")) return;
+    if (action === "recents") byId("show-recents").click();
     if (action === "draft") void fileIntent.run("\u4E34\u65F6\u8349\u7A3F", () => openDocument(true), { navigation: true });
     if (action === "new") void byId("new-temporary").onclick();
     if (action === "open") void byId("open-file").onclick();
@@ -68795,13 +68773,19 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   api.onReady((data2) => {
     automaticFiles = data2?.automaticFiles === true;
     if (automaticFiles) {
-      byId("empty-new").textContent = "\u65B0\u5EFA Markdown";
-      document.querySelector(".welcome-note").textContent = "\u65B0\u5EFA\u65F6\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\u3002\u53EF\u5199\u7684\u672C\u5730\u6587\u4EF6\u4F1A\u81EA\u52A8\u4FDD\u5B58\uFF0C\u70B9\u51FB\u6587\u6863\u540D\u53EF\u5728 Finder \u4E2D\u627E\u5230\u3002";
+      byId("new-temporary").setAttribute("aria-label", "\u65B0\u5EFA Markdown");
+      byId("new-temporary").title = "\u65B0\u5EFA Markdown\uFF08\u2318N\uFF09";
       setInterval(checkCurrentFile, 5e3);
     }
     readOnlyWindow = data2?.readOnlyWindow === true;
     if (readOnlyWindow) draftView.configure(data2);
     if (readOnlyWindow) {
+      const recovery = byId("startup-recovery");
+      recovery.hidden = data2.interruptedDrafts !== true;
+      recovery.onclick = () => {
+        byId("show-drafts").click();
+        if (byId("draft-dialog").open) recovery.hidden = true;
+      };
       byId("brand-version").textContent = data2.versionLabel;
       document.body.dataset.documentViewer = "true";
       document.body.dataset.documentState = "empty";

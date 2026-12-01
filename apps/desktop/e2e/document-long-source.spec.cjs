@@ -75,7 +75,7 @@ test('long article: filtered outline, readonly exact source and return to writin
     await clickWorkspaceControl(page,'show-source');
     expect(await page.locator('#source-dialog').evaluate(n=>n.scrollWidth<=n.clientWidth && n.scrollHeight<=n.clientHeight)).toBe(true);
     await page.screenshot({path:info.outputPath('source-dark-narrow.png')}); await page.keyboard.press('Escape');
-    await page.locator('#new-temporary').click(); await expect(page.locator('#outline-list button')).toHaveCount(0);
+    await clickWorkspaceControl(page,'new-temporary'); await expect(page.locator('#outline-list button')).toHaveCount(0);
     await clickWorkspaceControl(page,'show-source'); expect(await page.locator('#source-text').textContent()).toBe('');
     await page.keyboard.press('Escape');
     await page.locator('#editor .tiptap').dispatchEvent('compositionstart',{data:''});

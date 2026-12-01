@@ -1,3 +1,4 @@
+const {clickWorkspaceControl}=require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy,closeDocumentApp}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),{createHash}=require('node:crypto');
@@ -33,7 +34,7 @@ test('OneDrive local workflow: coordinated save, attachments, alias export, conf
   await page.locator('#editor .tiptap > h1').click();await page.keyboard.press('Meta+ArrowRight');await page.keyboard.insertText(' More');expected=expected.replace('# OneDrive','# OneDrive More');await check();await backup();
   const external='# Synthetic external edit\n';await fs.writeFile(target,external);await page.keyboard.press('Meta+s');await expect.poll(async()=>(await snap())?.originalSave?.stopped).toBe(true);await check();expect(await fs.readFile(target,'utf8')).toBe(external);await expect(page.locator('#save-original')).toBeDisabled();await expect(page.locator('#original-save-status')).toContainText(/保存(?:已|仍)暂停/);
   const label=(await snap()).label,draft=(await page.evaluate(()=>window.documentDemo.listDrafts())).drafts.find(d=>d.label===label);expect(draft).toBeTruthy();await stop();
-  await launch();await page.locator('#show-drafts').click();await page.locator(`[data-draft-id="${draft.id}"]`).getByRole('button',{name:'恢复副本'}).click();await check();await expect(page.locator('#editor img.document-local-image')).toBeVisible();expect((await snap()).originalSave?.available===true).toBe(false);expect((await snap()).canUndo).toBe(false);expect(await fs.readFile(target,'utf8')).toBe(external);
+  await launch();await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${draft.id}"]`).getByRole('button',{name:'恢复副本'}).click();await check();await expect(page.locator('#editor img.document-local-image')).toBeVisible();expect((await snap()).originalSave?.available===true).toBe(false);expect((await snap()).canUndo).toBe(false);expect(await fs.readFile(target,'utf8')).toBe(external);
   expect(errors).toEqual([]);expect(network).toEqual([]);passed=true;
  }catch(error){if(page&&!page.isClosed())await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({expected,snapshot:await snap(),notice:await page.locator('#viewer-status').textContent(),errors},null,2));throw error;}
  finally{await stop();await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed,root,fixture:fixture.finish({quiescent:!app}),provider:fixture.kind,exits,errors,network,cloudUpload:'not measured',nativeDialogs:'controlled',nativeIME:'NOT VERIFIED'},null,2));}

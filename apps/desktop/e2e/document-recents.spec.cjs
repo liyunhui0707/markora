@@ -1,3 +1,4 @@
+const {clickWorkspaceControl}=require('./helpers/document-workspace-control.cjs');
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {createHash}=require('node:crypto');
@@ -21,30 +22,43 @@ test('recent documents and resume writing: restart, readonly reopen, changed tar
   async function stop(){if(app){await app.close();app=null;const e=await exited;exits.push(e);expect(e).toEqual({code:0,signal:null});}}
   const current=async page=>page.evaluate(async()=>{const sessionId=document.querySelector('#documents').value;return (await window.documentDemo.snapshot({sessionId})).snapshot;});
   try{
-    let page=await launch();await expect(page.locator('#welcome-recent-list button')).toHaveCount(0);
+    let page=await launch();await expect(page.locator('#empty-state button:visible')).toHaveCount(2);
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},original);
     await page.locator('#empty-open').click();await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
     await page.locator('#edit-copy').click();await page.locator('#editor .tiptap p').click();await page.keyboard.press('End');await page.keyboard.insertText(' Continued draft.');
     await expect.poll(async()=> (await current(page)).source).toContain('Continued draft.');
     const source=(await current(page)).source;
     await expect.poll(async()=> (await current(page)).draftBackup?.state).toBe('backed-up');await stop();
-    page=await launch();await expect(page.locator('#welcome-recent-list button')).toHaveCount(1);await expect(page.locator('#welcome-draft-list button')).toHaveCount(1);
-    await expect(page.locator('#welcome-recent-list strong')).toHaveText('Article <synthetic>.md');
+    page=await launch();await expect(page.locator('#empty-state button:visible')).toHaveCount(2);
+    await expect(page.locator('#startup-recovery')).toBeHidden();
     await page.screenshot({path:info.outputPath('welcome.png')});
-    await page.locator('#welcome-draft-list button').click();await expect.poll(async()=> (await current(page)).source).toBe(source);
+    await clickWorkspaceControl(page,'show-drafts');await page.getByRole('button',{name:'恢复副本',exact:true}).click();await expect.poll(async()=> (await current(page))?.source).toBe(source);
     expect((await current(page)).readOnly).toBe(false);expect((await current(page)).canUndo).toBe(false);
-    await page.locator('#show-recents').click();await expect(page.locator('#recent-list button')).toBeEnabled();await page.locator('#recent-list button').click();
+    await app.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(item=>item.label==='文件').submenu.items.find(item=>item.label==='最近文档…').click());await expect(page.locator('#recent-list button')).toBeEnabled();await page.locator('#recent-list button').click();
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');expect((await current(page)).source).toBe(bytes.toString('utf8').slice(1));
     expect(await fs.readFile(original)).toEqual(bytes);const live=await current(page);
     await fs.writeFile(original,'External synthetic update.');
-    await page.locator('#show-recents').click();await expect(page.locator('#recent-list button')).toBeEnabled();await page.locator('#recent-list button').click();
+    await app.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(item=>item.label==='文件').submenu.items.find(item=>item.label==='最近文档…').click());await expect(page.locator('#recent-list button')).toBeEnabled();await page.locator('#recent-list button').click();
     await expect(page.locator('#viewer-status')).toContainText('最近文档已变化');expect((await current(page)).sessionId).toBe(live.sessionId);expect((await current(page)).source).toBe(live.source);
-    await page.locator('#show-recents').click();await expect(page.locator('#clear-recents')).toBeEnabled();await page.locator('#clear-recents').click();await expect(page.locator('#recent-list button')).toHaveCount(0);
+    await app.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(item=>item.label==='文件').submenu.items.find(item=>item.label==='最近文档…').click());await expect(page.locator('#clear-recents')).toBeEnabled();await page.locator('#clear-recents').click();await expect(page.locator('#recent-list button')).toHaveCount(0);
     await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setSize(680,800);w.showInactive();});
     await page.screenshot({path:info.outputPath('recent-narrow.png')});
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].hide());
     expect(await fs.readFile(original,'utf8')).toBe('External synthetic update.');await stop();
-    page=await launch();await expect(page.locator('#welcome-recent-list button')).toHaveCount(0);await expect(page.locator('#welcome-draft-list button')).toHaveCount(1);await stop();
+    page=await launch();await expect.poll(()=>page.evaluate(async()=>(await window.documentDemo.listRecents()).entries.length)).toBe(0);await clickWorkspaceControl(page,'show-drafts');await expect(page.getByRole('button',{name:'恢复副本',exact:true})).toHaveCount(1);
+    await page.locator('#close-draft-dialog').click();
+    await page.locator('#empty-new').click();
+    const interrupted='Interrupted synthetic note';
+    await page.locator('#editor .tiptap').click();await page.keyboard.insertText(interrupted);
+    await expect.poll(async()=> (await current(page))?.draftBackup?.state).toBe('backed-up');
+    app.process().kill('SIGKILL');await exited;app=null;
+    page=await launch();
+    await expect(page.locator('#startup-recovery')).toBeVisible();await page.locator('#startup-recovery').click();
+    await expect(page.locator('#draft-dialog')).toBeVisible();
+    const id=await page.evaluate(async()=> (await window.documentDemo.listDrafts()).drafts.find(row=>row.label.startsWith('未命名')).id);
+    await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();
+    await expect.poll(async()=> (await current(page))?.source).toBe(interrupted);
+    await stop();
     expect(faults).toEqual([]);
     await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({root,exits,originalSha256:createHash('sha256').update(bytes).digest('hex'),restartHistory:true,recovery:true,changedRefused:true,clearSurvivesRestart:true,nativeDialogs:'controlled',nativeIME:'NOT VERIFIED'},null,2));
   }finally{await stop();}

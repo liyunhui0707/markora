@@ -93,7 +93,7 @@ test('broader writing: image, long navigation, source, export isolation and rest
     await expect.poll(async()=>(await snap(p)).source).toBe(laterSource);await backup(p);
     const later=await snap(p),draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,later.label);
     expect(await fs.readFile(target)).toEqual(bytes);expect(await fs.readFile(original)).toEqual(originalBytes);expect(await fs.readFile(picture)).toEqual(png);
-    await stop();p=await launch();await p.locator('#show-drafts').click();
+    await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');
     await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
     await expect(images(p)).toHaveCount(1);await expect.poll(()=>images(p).evaluate(n=>n.naturalWidth)).toBe(240);
     const recovered=await snap(p);expect(recovered.source).toBe(laterSource);expect(recovered.confirmedCopy??null).toBeNull();expect(recovered.canUndo).toBe(false);

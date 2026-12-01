@@ -194,7 +194,7 @@ test('markora quality workflow: semantic preview, heading range, quiet status, s
    env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()},chromiumSandbox:true});
   exit=new Promise(resolve=>app.process().once('close',(code,signal)=>resolve({code,signal})));page=await app.firstWindow();page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
   await app.evaluate(({dialog,BrowserWindow},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});dialog.showMessageBox=async()=>({response:1});dialog.showMessageBoxSync=()=>1;const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,850);w.show();},file);
-  await expect(page.locator('.sidebar-brand strong')).toHaveText('Markora');await page.locator('#empty-open').click();await expect.poll(async()=>(await snap())?.source).toBe(source);
+  await expect(page.locator('.titlebar-brand strong')).toHaveText('Markora');await page.locator('#empty-open').click();await expect.poll(async()=>(await snap())?.source).toBe(source);
   await expect(page.locator('#editor .document-preview hr')).toHaveCount(1);await expect(page.locator('#editor')).toContainText('Escaped *star* &.');await expect(page.locator('#editor [data-document-link]')).toHaveText('Reference');await expect(page.locator('#editor blockquote').first()).toContainText('Outer');
   expect(await page.locator('#editor .document-preview [href], #editor .document-preview img:not([alt="Mermaid 图表"])').count()).toBe(0);
   const strike=page.locator('#editor s');

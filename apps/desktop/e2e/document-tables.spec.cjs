@@ -1,3 +1,4 @@
+const {switchWorkspaceDocument, clickWorkspaceControl}=require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
@@ -25,7 +26,7 @@ test('basic tables: create, cells, navigation, rows/columns, history, export/reo
   let p=await launch();await p.locator('#empty-open').click();await expect(p.locator('#editor table')).toBeVisible();await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
   await p.locator('#edit-copy').click();await selectCell(p,2,true);await p.keyboard.type('Edited');
   await expect.poll(async()=>(await current(p)).source).toBe('# Keep\r\n\r\n| A | B |\r\n| :--- | ---: |\r\n|Edited| Two |\r\n');expect(await fs.readFile(original)).toEqual(originalBytes);
-  await p.locator('#new-temporary').click();await p.locator('#editor p').click();await p.locator('#insert-table').click();
+  await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();await p.locator('#insert-table').click();
   await expect(p.locator('#editor table p')).toHaveCount(6);await selectCell(p,0,true);await p.keyboard.type('Item');
   await p.keyboard.press('Tab');await p.keyboard.press('Meta+Shift+ArrowRight');await p.keyboard.type('Status');
   await selectCell(p,2);await p.keyboard.type('First');await p.keyboard.press('Tab');await p.keyboard.type('Ready');
@@ -53,7 +54,7 @@ test('basic tables: create, cells, navigation, rows/columns, history, export/reo
   await expect.poll(async()=>(await current(p)).draftBackup?.state).toBe('backed-up');
   const draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,exported.label);
   await p.locator('#open-confirmed-copy').click();await expect(p.locator('#editor table p').nth(2)).toHaveText('第一项😀');await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');expect((await current(p)).source).toBe(exported.source);
-  await stop();p=await launch();await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+  await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
   expect((await current(p)).source).toBe(exported.source);expect((await current(p)).canUndo).toBe(false);await expect(p.locator('#editor table')).toBeVisible();await selectCell(p,2);await expect(p.locator('#table-add-row')).toBeEnabled();
   await p.screenshot({path:info.outputPath('table-recovered.png')});await stop();expect(faults).toEqual([]);expect(await fs.readFile(original)).toEqual(originalBytes);passed=true;
   await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({ok:true,root,originalUnchanged:true,exportSha256:sha,nativeDialogs:'controlled choices',nativeIME:'NOT VERIFIED',workflow:'readonly/copy/create/type/navigation/rows/columns/history/paste/export/reopen/restart-recover'},null,2));
@@ -103,8 +104,8 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   await p.locator('#table-delete-column').click();await check(body+'\n\n'+edited);
   await p.keyboard.press('Meta+Enter');await p.keyboard.type('Tail');body+='\n\n'+edited+'\n\nTail';await check(body);
   await p.locator('#editor [role=checkbox]:visible').first().click();body=body.replace('- [ ] Plan','- [x] Plan');await check(body);
-  const sessionId=await p.locator('#documents').inputValue();await p.locator('#new-temporary').click();
-  await p.locator('#editor p').click();await p.keyboard.type('Other draft');await p.locator(`#session-list button[data-session-id="${sessionId}"]`).click();await check(body);
+  const sessionId=await p.locator('#documents').inputValue();await clickWorkspaceControl(p,'new-temporary');
+  await p.locator('#editor p').click();await p.keyboard.type('Other draft');await switchWorkspaceDocument(p,sessionId);await check(body);
   await expect(p.locator('#editor table p').nth(2)).toHaveText('文档😀');await expect(p.locator('#editor [role=checkbox]:visible').first()).toHaveAttribute('aria-checked','true');
   await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows()[0];win.setSize(860,740);win.showInactive();});
   await select(p,p.locator('#editor table p').nth(2));await expect(p.locator('#table-tools')).toBeVisible();
@@ -123,7 +124,7 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   const draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,exported.label);
   await p.locator('#open-confirmed-copy').click();await check(body);await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
   await expect(p.locator('#editor [role=checkbox]:visible').first()).toBeDisabled();await expect(p.locator('#table-tools')).toBeHidden();
-  await stop();p=await launch();await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+  await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
   await check(final);const recovered=await current(p);expect(recovered.canUndo).toBe(false);expect(recovered.confirmedCopy??null).toBeNull();
   await expect(p.locator('#editor table p').nth(2)).toHaveText('文档😀');await expect(p.locator('#editor [role=checkbox]:visible').first()).toHaveAttribute('aria-checked','true');
   expect(await fs.readFile(target)).toEqual(bytes);await stop();expect(faults).toEqual([]);passed=true;

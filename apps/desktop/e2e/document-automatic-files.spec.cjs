@@ -37,7 +37,8 @@ test('automatic files save, reload external replacements, preserve conflicts and
       dialog.showMessageBox=async()=>{throw Error('Unexpected close or save confirmation');};
     },[file,copy]);
     await p.locator('#empty-new').click();
-    await expect(p.locator('#viewer-status-message')).toContainText('取消');
+    await expect(p.locator('#empty-new')).toBeEnabled();
+    await expect(p.locator('#viewer-status')).not.toHaveAttribute('data-notice','');
     await expect(p.locator('#documents option')).toHaveCount(0);
     await p.locator('#empty-new').click();
     const editor=p.locator('#editor .tiptap');
