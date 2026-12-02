@@ -1,7 +1,7 @@
 'use strict';
 const {MAX_DOCUMENT_BYTES} = require('./document-capacity');
 // Main-owned bridge for the File Store's coordinated, version-preserving replace.
-const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),{spawn,spawnSync}=require('node:child_process');
 const {randomUUID,createHash}=require('node:crypto');
 const {persistentDirectory}=require('./document-save-policy');
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -131,6 +131,19 @@ function createOriginalSave({root,binary,timeoutMs=15000}) {
   const candidate=rows.find(row=>row.filePath===filePath) || rows[0];
   if(candidate)offload(candidate.id,candidate.manageToken,protectedIds,true);
  }
- return {replace,list,locate,locateStaging,offload,reserveSlot,acknowledge,cancelAll(){for(const child of children)child.kill('SIGKILL');}};
+ function fileCommand(fd,args,request) {
+  const child=spawnSync(binary,args,{stdio:['pipe','pipe','pipe',fd],encoding:'utf8',
+   timeout:timeoutMs,maxBuffer:16384,input:request?JSON.stringify(request)+'\n':undefined});
+  if(child.status!==0 || child.error)fail('rename-unconfirmed');
+  return JSON.parse(child.stdout);
+ }
+ function renameFile(fd,baseline,newName) {
+  const state=persistentDirectory(path.dirname(baseline.filePath));
+  return fileCommand(fd,[],{operation:'rename-bound-file',filePath:baseline.filePath,newName,
+   expectedIdentity:baseline.identity,expectedSha256:baseline.sha256,ancestors:state.ancestors,
+   ...(state.oneDrive?{oneDrive:state.oneDrive}:{})});
+ }
+ function locateFile(fd){return fileCommand(fd,['--locate-bound-file']).filePath;}
+ return {locateFile,renameFile,replace,list,locate,locateStaging,offload,reserveSlot,acknowledge,cancelAll(){for(const child of children)child.kill('SIGKILL');}};
 }
 module.exports={createOriginalSave};

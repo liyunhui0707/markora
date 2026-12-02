@@ -98,7 +98,7 @@ test('capacity workflow: long mixed source, sixteen rasters, history, save back,
     const applied='SOURCE\r\n\r\n'+withImage.source;await expect.poll(async()=>(await snap(p)).source).toBe(applied);
     await clickWorkspaceControl(p,'format-undo');await expect.poll(async()=>(await snap(p)).source).toBe(withImage.source);
     await clickWorkspaceControl(p,'format-redo');await expect.poll(async()=>(await snap(p)).source).toBe(applied);
-    const saveRevision=(await snap(p)).revision,saveAt=Date.now();await p.locator('#save-original').click();await expect.poll(async()=>(await snap(p))?.originalSave?.lastConfirmed?.revision).toBe(saveRevision);timings.saveMs=Date.now()-saveAt;
+    const saveRevision=(await snap(p)).revision,saveAt=Date.now();await clickWorkspaceControl(p,'save-original');await expect.poll(async()=>(await snap(p))?.originalSave?.lastConfirmed?.revision).toBe(saveRevision);timings.saveMs=Date.now()-saveAt;
     expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+applied));
     const saved=await snap(p);expect(await fs.readFile(path.join(root,'versions',saved.originalSave.receipt.recordId,'baseline.md'))).toEqual(bytes);
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},target);

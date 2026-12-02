@@ -20,7 +20,7 @@ async function clickWorkspaceControl(page, id) {
 
 async function switchWorkspaceDocument(page, id) {
   const row = page.locator(`#session-list button[data-session-id="${id}"]`);
-  if (!(await row.isVisible())) await page.locator('#document-info > summary').click();
+  if (await row.getAttribute('aria-current')==='true') return;
   await row.click();
 }
 

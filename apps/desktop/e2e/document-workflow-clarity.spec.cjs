@@ -15,7 +15,7 @@ test('document workflow clarity: one Save, source saving, Save As, independent e
  async function stop(){if(app){await app.close();app=null;const result=await exit;exits.push(result);expect(result).toEqual({code:0,signal:null});}}
  async function type(text){await page.locator('#editor .tiptap > p').last().click();await page.keyboard.press('Meta+ArrowRight');await page.keyboard.insertText(text);await idle();}
  try{
-  await launch();await mark('ready');await menu('新建');await expect(page.locator('#save-original')).toBeVisible();await type('Initial 中文 writing.');
+  await launch();await mark('ready');await menu('新建');await expect(page.locator('#file-actions-content #save-original')).toHaveJSProperty('hidden',false);await type('Initial 中文 writing.');
   await page.keyboard.press('Meta+s');await expect.poll(async()=>(await snap())?.linkedFile?.filePath).toBe(first);await expect(page.locator('#document-name')).toHaveText('First 中文.md');await expect(page.locator('#readonly-badge')).toHaveText('正文已保存');expect(await fs.readFile(first,'utf8')).toBe('Initial 中文 writing.');await expect(page.locator('#confirmed-copy-actions')).toBeHidden();
   expect(await app.evaluate(()=>({choosers:global.workflow.choosers,alerts:global.workflow.alerts}))).toEqual({choosers:1,alerts:[]});
   await type(' Saved again.');await page.keyboard.press('Meta+s');await expect.poll(async()=>(await snap())?.dirty).toBe(false);expect(await app.evaluate(()=>global.workflow.choosers)).toBe(1);

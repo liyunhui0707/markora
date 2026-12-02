@@ -134,7 +134,53 @@ static NSDictionary *transaction(NSDictionary *r) {
   for(NSNumber *number in @[@(candidate),@(original),@(target),@(recovery)])if(number.intValue>=0)close(number.intValue);
   return receipt;
 }
+// Descriptor 3 is inherited from the bound writing session. A pathname alone
+// cannot identify a file after Finder moves it or another editor replaces it.
+static NSDictionary *renameBoundFile(NSDictionary *r) {
+  __block BOOL moved=NO;
+  NSString *file=r[@"filePath"], *directory=file.stringByDeletingLastPathComponent, *name=r[@"newName"];
+  @try {
+    if (!name.length || ![name isEqual:name.lastPathComponent] || [name hasPrefix:@"."] ||
+        ![name.pathExtension.lowercaseString isEqual:@"md"] || [name containsString:@":"] ||
+        [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound ||
+        ![r[@"ancestors"] lastObject] || ![[r[@"ancestors"] lastObject][@"path"] isEqual:directory]) refuse(@"invalid-name");
+    verifyOneDriveGrant(r);
+    NSURL *source=[NSURL fileURLWithPath:file], *dest=[NSURL fileURLWithPath:[directory stringByAppendingPathComponent:name]];
+    NSFileCoordinator *coordinator=[[NSFileCoordinator alloc] initWithFilePresenter:nil];
+    NSError *error=nil;
+    __block NSString *failure=nil;
+    [coordinator coordinateWritingItemAtURL:source options:NSFileCoordinatorWritingForMoving
+       writingItemAtURL:dest options:0 error:&error byAccessor:^(NSURL *oldURL, NSURL *newURL) {
+      int dir=-1;
+      @try {
+        if (![oldURL.path isEqual:file] || ![newURL.path isEqual:dest.path]) refuse(@"coordinated-path-changed");
+        verifyAncestors(r[@"ancestors"]);
+        dir=open(directory.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+        if(dir<0 || !same(identity(dir),[r[@"ancestors"] lastObject][@"identity"],posixKeys())) refuse(@"directory-changed");
+        struct statfs disk;
+        if(fstatfs(dir,&disk)||strcmp(disk.f_fstypename,"apfs")||!(disk.f_flags&MNT_LOCAL)||(disk.f_flags&(MNT_RDONLY|MNT_IGNORE_OWNERSHIP))) refuse(@"unsupported-filesystem");
+        NSDictionary *before=namedState(dir,file.lastPathComponent.fileSystemRepresentation);
+        if(![identity(3) isEqual:r[@"expectedIdentity"]] || ![before[@"identity"] isEqual:r[@"expectedIdentity"]] ||
+           ![before[@"sha256"] isEqual:r[@"expectedSha256"]]) refuse(@"external-change");
+        if(renameatx_np(dir,file.lastPathComponent.fileSystemRepresentation,dir,name.fileSystemRepresentation,RENAME_EXCL|RENAME_NOFOLLOW_ANY))
+          refuse(errno==EEXIST?@"file-name-exists":@"rename-refused");
+        moved=YES;
+        [coordinator itemAtURL:oldURL didMoveToURL:newURL];
+        NSDictionary *after=namedState(dir,name.fileSystemRepresentation);
+        if(fsync(dir)||![after[@"identity"] isEqual:identity(3)]||![after[@"sha256"] isEqual:before[@"sha256"]]) refuse(@"rename-unconfirmed");
+        verifyAncestors(r[@"ancestors"]);
+      } @catch(NSException *e){failure=e.name;} @finally {if(dir>=0)close(dir);}
+    }];
+    if(error || failure || !moved) refuse(failure?:@"rename-refused");
+    return @{@"filePath":dest.path,@"ok":@YES};
+  } @catch(NSException *e){return @{@"ok":@NO,@"moved":@(moved),@"code":e.name};}
+}
 int main(int argc,const char **argv){@autoreleasepool {
+  if(argc==2&&!strcmp(argv[1],"--locate-bound-file")){
+    char buf[MAXPATHLEN]; if(fcntl(3,F_GETPATH,buf)<0)return 1;
+    NSData *out=[NSJSONSerialization dataWithJSONObject:@{@"filePath":[NSFileManager.defaultManager stringWithFileSystemRepresentation:buf length:strlen(buf)]} options:0 error:NULL];
+    fwrite(out.bytes,1,out.length,stdout);return 0;
+  }
   if(argc==3&&!strcmp(argv[1],"--inspect-onedrive-volume")){
     NSData *output=[NSJSONSerialization dataWithJSONObject:inspectOneDriveVolume([NSString stringWithUTF8String:argv[2]]) options:0 error:NULL];fwrite(output.bytes,1,output.length,stdout);putchar('\n');return 0;
   }
@@ -149,6 +195,10 @@ int main(int argc,const char **argv){@autoreleasepool {
   while((c=getchar())!='\n'&&c!=EOF){if(data.length>=DOCUMENT_MAX_REQUEST_BYTES)return 64;unsigned char b=c;[data appendBytes:&b length:1];}
   NSDictionary *request=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
   if(![request isKindOfClass:NSDictionary.class])return 64;
+  if([request[@"operation"] isEqual:@"rename-bound-file"]){
+    NSData *out=[NSJSONSerialization dataWithJSONObject:renameBoundFile(request) options:0 error:NULL];
+    fwrite(out.bytes,1,out.length,stdout);return 0;
+  }
   NSMutableSet *keys=[NSMutableSet setWithArray:@[@"filePath",@"recoveryPath",@"recoveryIdentity",@"body",@"sha256",@"expectedIdentity",@"expectedSha256",@"ancestors",@"revision",@"assets",@"volume",@"oneDrive",@"operation"]];
 #ifdef DOCUMENT_SAVE_TESTING
   [keys addObjectsFromArray:@[@"testPoint",@"testFault"]];

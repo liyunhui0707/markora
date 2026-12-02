@@ -99,6 +99,10 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
     return result?.state === 'backup-failed'
       && ['draft-capacity', 'draft-record-capacity'].includes(result.code);
   }
+  function fileNameChanged(document,label){
+    const entry=entries.get(document);
+    if(entry && !entry.stopped){entry.label=label;if(document.dirty)changed(document);}
+  }
   function settleSaved(document, label) {
     const entry = entries.get(document);
     if (!entry || entry.stopped || document.dirty) return;
@@ -119,7 +123,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
     if (clean && entry) recoveryIndex?.track(entry.id, false);
     entries.delete(document);
   }
-  return { retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
+  return {fileNameChanged, retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
     flushAll: () => { for (const doc of entries.keys()) flush(doc); },
     active: id => [...entries.values()].some(e => e.id === id) };
 }

@@ -89,16 +89,6 @@ const nativeOpenView = createNativeOpenView({ api, byId,
   },
   open: id => openDocument(false, false, null, null, null, id),
 });
-function persistentCopyNote(receipt) {
-  if (receipt?.ok === true && receipt.state === 'created-confirmed' && receipt.created === true
-      && Number.isSafeInteger(receipt.revision) && receipt.revision >= 0) {
-    return `已确认文件副本：修订 ${receipt.revision}。不包含后续编辑；当前为独立草稿。`;
-  }
-  if (receipt && receipt.created !== false && receipt.state !== 'not-created') {
-    return '创建结果未确认，文件可能已存在。当前草稿仍保留，请勿重复创建。';
-  }
-  return '尚无已确认的文件副本。当前为独立草稿。';
-}
 let readOnlyWindow = false;
 const readOnlyDocument = () => controller?.state().confirmed.readOnly === true
   || (readOnlyWindow && controller?.state().confirmed.temporary !== true);
@@ -188,7 +178,6 @@ function render(s) {
   drafts.set(selected, s.recoveryRecords);
   const records = s.recoveryRecords.filter(r => r.reason !== 'edit-queue-full');
   byId('documents').value = selected;
-  const currentOption=[...byId('documents').options].find(o=>o.value===selected);if(currentOption&&currentOption.textContent!==s.confirmed.label)currentOption.textContent=s.confirmed.label;
   if(byId('source').textContent!==s.confirmed.source)byId('source').textContent=s.confirmed.source;
   byId('recovery').textContent = records.map(r => `Record ${r.id}: ${r.reason}; base revision ${r.baseRevision}; ${r.mainMatchesDraft ? 'snapshot matches' : 'not reapplied'}\n${r.source}${'visibleText' in r ? `\nPartial DOM text (possibly incomplete):\n${r.visibleText ?? '[unavailable]'}` : ''}`).join('\n\n----\n\n');
   byId('recovery-panel').hidden = records.length === 0;
@@ -218,12 +207,18 @@ function render(s) {
     byId('edit-copy').disabled = busy || activeInvalid() || s.locked || s.recoveryRecords.length > 0;
     byId('local-save-copy').hidden = !automaticFiles || byId('edit-copy').hidden;
     byId('local-save-copy').disabled = byId('edit-copy').disabled;
-    byId('document-name').textContent = current.label; byId('document-full-name').textContent = current.label;
-    byId('document-location').textContent = temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
-    byId('document-info').querySelector('summary').title = current.label;
+    const option=[...byId('documents').options].find(item=>item.value===current.sessionId);
+    if(option && option.textContent!==current.label)option.textContent=current.label;
+    for(const id of ['document-name','document-full-name']){
+      const label=byId(id);
+      if(label.textContent!==current.label)label.textContent=current.label;
+    }
+    const location=temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
+    if(byId('document-location').textContent!==location)byId('document-location').textContent=location;
+    const title=byId('document-info').querySelector('summary');
+    if(title.title!==current.label){title.title=current.label;title.setAttribute('aria-label',current.label+'，文件信息');}
     updateFileBadge(s);
     byId('readonly-badge').title = temporary ? '本地备份与另存文件是不同状态，请查看旁边的备份提示。' : '原文只读；编辑副本可通过保存按钮写回支持的本地文件。';
-    byId('document-info-note').textContent = temporary ? (current.originalSave?.available ? (current.automaticSave?'正文自动保存。磁盘变化时自动核对；发生冲突可在详情中比较版本。':'已关联文件。点击保存写回文件。') : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? 'Limited writing. Test copies are disposable; this document remains Not saved.' : 'Limited paragraph writing. No save or export is available.') : '原文件只读。暂不支持的 Markdown 格式按原文显示。';
     byId('temporary-notice').hidden = !temporary;
     byId('documents').hidden = true;
     document.title = fileWindowTitle(current);
@@ -600,7 +595,7 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
     else controller.refresh(r);
     byId('document-info').hidden = false; writingShell.closePanels();
     byId('empty-state').hidden = true; document.body.dataset.documentState = 'open'; window.scrollTo(0, 0);
-    if (!comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous?.readOnly && previous.sessionId !== candidate.sessionId) {
+    if (!automaticFiles && !comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous?.readOnly && previous.sessionId !== candidate.sessionId) {
       try {
         const closed = await api.close({ sessionId: previous.sessionId, expectedRevision: previous.revision });
         if (closed.ok) {
@@ -611,6 +606,7 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
       catch { /* Old authority cannot grant write access; main will revoke it on close. */ }
     }
     viewerStatus(comparedRequest?'已单独打开磁盘新版，可直接编辑；原来的修改和撤销历史保留。':candidate.automaticSave?'已关联文件，正文修改会自动保存。':r.openedForWriting===true?'已打开，可直接写作。保存后更新原文件。':linkedRequest?'已单独打开磁盘版，原文与草稿保留。需要编辑此版本，请创建编辑副本。':draftId ? (r.recovered?.warning ? '已恢复较早的可验证草稿，较新记录无法确认且已保留。撤销历史从此处重新开始；当前为独立草稿。' : '已恢复本地草稿为独立副本。撤销历史从此处重新开始；当前为独立草稿。') : editingCopy ? '已创建独立编辑副本，原文件保持只读；磁盘上的后续变化不会自动导入。' : temporary ? '草稿已就绪。另存新文件后才能在 Finder 中找到。' : (automaticFiles ? '当前文件只读。可另存到本机继续写作，或先创建编辑副本。' : '原文只读；点击「编辑副本」开始修改。'));
+    if(candidate.automaticSave)queueFileCheck();
     return { ok: true, sessionId:candidate.sessionId };
   } catch {
     if (!reused && candidate && selected !== candidate.sessionId) {
@@ -712,6 +708,11 @@ function checkCurrentFile() {
   const result=api.reconcileFile({sessionId:selected,expectedRevision:s.confirmed.revision});
   const next=result?.snapshot;
   if(!result.ok || next?.sessionId!==selected)return;
+  for(const {id,label} of result.labels||[]){
+    const option=[...byId('documents').options].find(o=>o.value===id);
+    if(option && option.textContent!==label)option.textContent=label;
+  }
+  writingShell.sync();
   if(next.revision===s.confirmed.revision && next.source===s.source)controller.refresh(result);
   else if(next.revision===s.confirmed.revision+1 && !next.dirty){
     adoptDiskVersion(next);
@@ -723,7 +724,7 @@ function adoptDiskVersion(next){
   scroller.scrollTop=top;
 }
 function queueFileCheck(){clearTimeout(checkTimer);checkTimer=setTimeout(checkCurrentFile,60);}
-api.onFileUpdate?.(id=>{if(id===selected)queueFileCheck();});
+api.onFileUpdate?.(id=>{queueFileCheck();});
 window.addEventListener('focus',queueFileCheck);
 api.onReady(data => {
   automaticFiles=data?.automaticFiles===true;

@@ -352,46 +352,18 @@ test('persistent-copy preload preserves composition, pending and unknown-respons
 });
 
 
-// Evaluate the actual renderer header statements without launching Electron.
-// This covers the visible note AND Not saved badge, not a duplicate formatter.
-function copyHeader(confirmed) {
-  const entry = fs.readFileSync(path.join(__dirname, '../lib/document-demo-entry.js'), 'utf8');
-  const block = entry.match(/    const current = s\.confirmed, temporary = current\.temporary === true;[\s\S]*?byId\('document-info-note'\)\.textContent = [^\n]+;/);
-  assert.ok(block, 'Actual document header block must be found');
-  const helper = entry.match(/function persistentCopyNote\(receipt\) \{[\s\S]*?\n\}/)?.[0] || '';
-  const nodes = new Map();
-  const byId = id => { if (!nodes.has(id)) nodes.set(id, { querySelector: () => ({}) }); return nodes.get(id); };
-  const badge = entry.match(/function updateFileBadge\(s\) \{[\s\S]*?\n\}/)[0];
-  require('node:vm').runInNewContext(helper + '\n' + badge + '\n' + block[0], { typingTimer: null, automaticFiles: false, s: { confirmed, recoveryRecords: [] }, filePresentation, byId, busy: false, activeInvalid: () => false });
-  return { note: byId('document-info-note').textContent, badge: byId('readonly-badge').textContent };
-}
-for (const receipt of [undefined, { ok: true, state: 'not-created', created: false },
-  { ok: false, state: 'target-exists', created: false }]) {
-  test('persistent copy note: no confirmed receipt does not imply an existing copy ' + (receipt?.state || 'initial'), () => {
-    const h = copyHeader({ temporary: true, persistentCopyEnabled: true, copyState: receipt });
-    assert.match(h.note, /尚无已确认的文件副本/); assert.doesNotMatch(h.note, /exists on disk|no file exists|no file was created/i);
-    assert.equal(h.badge, '本地草稿');
+// Recovery and export receipts remain distinct from the title's actual file binding.
+for(const state of ['initial','not-created','target-exists','created-confirmed','create-outcome-unknown','created-partial','created-unverified','durability-uncertain']){
+  test('a '+state+' copy receipt does not present an unbound draft as saved',()=>{
+    const snapshot={temporary:true,persistentCopyEnabled:true,copyState:{state,ok:state==='created-confirmed',revision:7}};
+    assert.equal(filePresentation(snapshot).kind,'独立草稿');
+    assert.doesNotMatch(filePresentation(snapshot).location,/\.md/);
   });
 }
-test('persistent copy note: only confirmed success names the copied revision and excludes later edits', () => {
-  const h = copyHeader({ temporary: true, persistentCopyEnabled: true, revision: 9,
-    copyState: { ok: true, state: 'created-confirmed', created: true, revision: 7 } });
-  assert.match(h.note, /修订 7/); assert.doesNotMatch(h.note, /修订 9/);
-  assert.match(h.note, /不包含后续编辑/); assert.equal(h.badge, '本地草稿');
+test('file details show a bound file separately from historical export receipts',()=>{
+  const snapshot={temporary:true,linkedFile:{filePath:'/local/文件.md',baselineSha256:'same'},copySha256:'same',copyState:{filePath:'/export/copy.md'}};
+  assert.equal(filePresentation(snapshot).location,'/local/文件.md');
 });
-for (const state of ['create-outcome-unknown', 'created-partial', 'created-unverified', 'durability-uncertain']) {
-  test('persistent copy note: ' + state + ' never claims absence or confirmed success', () => {
-    const h = copyHeader({ temporary: true, persistentCopyEnabled: true,
-      copyState: { ok: false, state, created: state === 'create-outcome-unknown' ? null : true, revision: 7 } });
-    assert.match(h.note, /创建结果未确认，文件可能已存在/); assert.doesNotMatch(h.note, /已确认文件副本：|文件不存在/i);
-    assert.equal(h.badge, '本地草稿');
-  });
-}
-test('copy wording leaves normal temporary and readonly header behavior unchanged', () => {
-  assert.match(copyHeader({ temporary: true }).note, /No save or export/);
-  const ro = copyHeader({ readOnly: true }); assert.match(ro.note, /原文件只读/); assert.equal(ro.badge, '原文只读');
-});
-
 
 test('preload editable-copy fences composition, pending IPC, unknown outcomes and invalidation', async () => {
   const f = preloadFixture(), q = { sessionId: 'original', expectedRevision: 0, expectedSha256: 'a'.repeat(64) };

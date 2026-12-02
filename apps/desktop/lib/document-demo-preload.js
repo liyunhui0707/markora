@@ -51,7 +51,7 @@ const request = async (operation, data = {}) => {
   const forking = operation === 'edit-copy' || operation === 'restore-draft';
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
   const nativeOpening = operation === 'open-native-file';
-  const recentOpening = operation === 'open-recent', recentClearing = operation === 'clear-recents', renaming = operation === 'rename-draft';
+  const recentOpening = operation === 'open-recent', recentClearing = operation === 'clear-recents', renaming = ['rename-file','rename-draft'].includes(operation);
   const opening = newFile || standardOpening || nativeOpening || recentOpening;
   // A background catalog/snapshot read can overlap a Finder event or open
   // command. Wait before dispatch, then apply the same input and outcome guards.
@@ -140,7 +140,9 @@ const request = async (operation, data = {}) => {
   if (renaming && (!result || typeof result.ok !== 'boolean' || (result.ok &&
       (result.snapshot?.sessionId !== sessionId || result.snapshot.revision !== data.expectedRevision
        || result.snapshot.temporary !== true || result.snapshot.readOnly !== false
-       || typeof data.label !== 'string' || result.snapshot.label !== data.label.trim().replace(/\.md$/i, '').trim())))) {
+       || typeof data.label !== 'string' || result.snapshot.label !== data.label.trim().replace(/\.md$/i, '').trim()+(operation==='rename-file'?'.md':'')
+       || (operation==='rename-file' && (!result.snapshot.originalSave?.filePath?.endsWith('/'+result.snapshot.label)
+          || result.snapshot.originalSave.filePath!==result.snapshot.linkedFile?.filePath)))))) {
     unknown.set(sessionId, 'ipc-outcome-unknown'); return { ok: false, code: 'ipc-outcome-unknown' };
   }
   if(newFile && result?.ok && (!result.snapshot?.automaticSave || result.snapshot.revision!==0
@@ -211,6 +213,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   importReferencedImage: data => request('import-referenced-image',data),
   importPastedImage: data => request('import-pasted-image',data),
   importImage: data => request('import-image', data), imagePreview,
+  renameFile: data => request('rename-file', data),
   renameDraft: data => request('rename-draft', data),
   listRecents: () => request('list-recents'),
   openRecent: recentId => request('open-recent', { recentId }),

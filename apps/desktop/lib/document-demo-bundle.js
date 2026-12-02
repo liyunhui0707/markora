@@ -21634,7 +21634,7 @@
   function createNameView({ api: api2, byId: byId2, context, busy, rerender, changed }) {
     const button = byId2("rename-draft"), dialog = byId2("name-dialog"), input = byId2("draft-name-input"), error = byId2("draft-name-error");
     let captured = null, inFlight = false, composing = false;
-    const blocked = (c) => !!c.state?.confirmed.linkedFile || !c.state?.confirmed.temporary || c.loading || c.invalid || c.nativeComposing || c.state.pending || c.state.composing || c.state.compositionInvalid || c.state.historyPending || c.state.locked || c.state.recoveryRecords.length || c.state.source !== c.state.confirmed.source;
+    const blocked = (c) => c.state?.confirmed.linkedFile && !c.state.confirmed.automaticSave || !c.state?.confirmed.temporary || c.loading || c.invalid || c.nativeComposing || c.state.pending || c.state.composing || c.state.compositionInvalid || c.state.historyPending || c.state.locked || c.state.recoveryRecords.length || c.state.source !== c.state.confirmed.source;
     function sync() {
       const c = context();
       button.hidden = !!c.state?.confirmed.linkedFile || !c.state?.confirmed.temporary;
@@ -21642,18 +21642,24 @@
       byId2("name-apply").disabled = inFlight || composing;
       byId2("name-cancel").disabled = inFlight;
       input.disabled = inFlight;
+      byId2("document-full-name").disabled = !!blocked(c) || inFlight;
     }
     function open() {
       const c = context();
       if (blocked(c) || dialog.open) return;
       captured = { controller: c.controller, snapshot: c.state.confirmed };
+      const file = !!captured.snapshot.linkedFile;
+      byId2("name-dialog-title").textContent = file ? "\u91CD\u547D\u540D\u6587\u4EF6" : "\u91CD\u547D\u540D\u8349\u7A3F";
+      byId2("name-description").textContent = file ? "\u5C06\u5728\u5F53\u524D\u6587\u4EF6\u5939\u4E2D\u4FEE\u6539\u6587\u4EF6\u540D\u3002" : "\u4E3A\u72EC\u7ACB\u8349\u7A3F\u547D\u540D\u3002";
+      byId2("name-label").textContent = file ? "\u6587\u4EF6\u540D" : "\u8349\u7A3F\u540D\u79F0";
+      byId2("name-note").hidden = file;
       input.value = captured.snapshot.label;
       error.textContent = "";
       composing = false;
       byId2("document-info").open = false;
       dialog.showModal();
       input.focus();
-      input.select();
+      input.setSelectionRange(0, file ? input.value.replace(/\.md$/i, "").length : input.value.length);
       sync();
     }
     function close2() {
@@ -21671,7 +21677,7 @@
       }
       const requestedName = input.value, label = requestedName.trim().replace(/\.md$/i, "").trim();
       if (!label) {
-        error.textContent = "\u8BF7\u8F93\u5165\u8349\u7A3F\u540D\u79F0\u3002";
+        error.textContent = "\u8BF7\u8F93\u5165\u540D\u79F0\u3002";
         return;
       }
       inFlight = true;
@@ -21679,17 +21685,19 @@
       rerender();
       sync();
       try {
-        const result = await api2.renameDraft({ sessionId: before.sessionId, expectedRevision: before.revision, expectedLabel: before.label, label: requestedName });
+        const result = await (before.linkedFile ? api2.renameFile : api2.renameDraft)({ sessionId: before.sessionId, expectedRevision: before.revision, expectedLabel: before.label, label: requestedName });
         if (context().controller !== c.controller || context().invalid) {
           error.textContent = "\u4F1A\u8BDD\u5DF2\u53D8\u5316\uFF0C\u547D\u540D\u7ED3\u679C\u672A\u786E\u8BA4\u3002";
           return;
         }
+        error.title = result.code || "";
         c.controller.refresh(result);
-        if (result.ok && c.controller.state().confirmed.label === label && !c.controller.state().locked) {
-          changed(before.sessionId, label);
+        const actualLabel = before.linkedFile ? label + ".md" : label;
+        if (result.ok && c.controller.state().confirmed.label === actualLabel && !c.controller.state().locked) {
+          changed(before.sessionId, actualLabel);
           dialog.close();
           captured = null;
-        } else error.textContent = result.code === "invalid-draft-name" ? "\u540D\u79F0\u4E0D\u80FD\u4EE5\u70B9\u5F00\u5934\uFF0C\u4E5F\u4E0D\u80FD\u542B\u8DEF\u5F84\u5206\u9694\u7B26\u3001\u5192\u53F7\u6216\u63A7\u5236\u5B57\u7B26\uFF1B\u8BF7\u4F7F\u7528\u8F83\u77ED\u540D\u79F0\u3002" : "\u540D\u79F0\u672A\u786E\u8BA4\uFF0C\u5F53\u524D\u540D\u79F0\u548C\u6B63\u6587\u4ECD\u4FDD\u7559\u3002\u8BF7\u68C0\u67E5\u8349\u7A3F\u5907\u4EFD\u72B6\u6001\uFF0C\u4E0D\u81EA\u52A8\u91CD\u8BD5\u3002";
+        } else error.textContent = result.code === "invalid-draft-name" ? "\u540D\u79F0\u4E0D\u80FD\u4EE5\u70B9\u5F00\u5934\uFF0C\u4E5F\u4E0D\u80FD\u542B\u8DEF\u5F84\u5206\u9694\u7B26\u3001\u5192\u53F7\u6216\u63A7\u5236\u5B57\u7B26\uFF1B\u8BF7\u4F7F\u7528\u8F83\u77ED\u540D\u79F0\u3002" : before.linkedFile ? result.code === "file-name-exists" ? "\u5F53\u524D\u6587\u4EF6\u5939\u5DF2\u6709\u540C\u540D\u6587\u4EF6\uFF0C\u8BF7\u6362\u4E00\u4E2A\u540D\u79F0\u3002" : result.code === "external-change" ? "\u6587\u4EF6\u5DF2\u5728\u5176\u4ED6\u5730\u65B9\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u6587\u4EF6\u4FE1\u606F\u3002" : "\u672A\u786E\u8BA4\u6539\u540D\uFF0C\u8BF7\u67E5\u770B\u6587\u4EF6\u4F4D\u7F6E\u548C\u4FDD\u5B58\u72B6\u6001\u3002" : "\u540D\u79F0\u672A\u786E\u8BA4\uFF0C\u5F53\u524D\u540D\u79F0\u548C\u6B63\u6587\u4ECD\u4FDD\u7559\u3002\u8BF7\u68C0\u67E5\u8349\u7A3F\u5907\u4EFD\u72B6\u6001\uFF0C\u4E0D\u81EA\u52A8\u91CD\u8BD5\u3002";
       } catch {
         c.controller.refresh(null);
         error.textContent = "\u547D\u540D\u7ED3\u679C\u672A\u77E5\uFF0C\u5F53\u524D\u6B63\u6587\u4FDD\u7559\uFF0C\u8BF7\u52FF\u91CD\u590D\u64CD\u4F5C\u3002";
@@ -21705,6 +21713,7 @@
       if (blocked(context())) event.preventDefault();
     };
     button.onclick = open;
+    byId2("document-full-name").onclick = open;
     byId2("name-form").addEventListener("submit", (event) => {
       event.preventDefault();
       void commit();
@@ -66922,7 +66931,6 @@ SHA-256: ${last.sha256}` : "";
       const { loading: loading3, state: s } = context();
       return loading3 || s?.pending > 0 || s?.historyPending || s?.composing || s?.compositionInvalid;
     };
-    byId2("session-filter").oninput = () => syncNavigation();
     byId2("empty-new").onclick = () => {
       if (enabled && !blocked()) byId2("new-temporary").click();
     };
@@ -66993,6 +67001,14 @@ SHA-256: ${last.sha256}` : "";
     title.addEventListener("click", (event) => {
       if (blocked()) event.preventDefault();
     });
+    function positionInfo() {
+      if (!info.open || !title.getBoundingClientRect) return;
+      const left = Math.max(8, Math.min(title.getBoundingClientRect().left, doc4.documentElement.clientWidth - 352));
+      info.style.setProperty("--panel-left", left + "px");
+    }
+    info.addEventListener("toggle", positionInfo);
+    doc4.defaultView?.addEventListener("resize", positionInfo);
+    byId2("session-list").addEventListener("scroll", positionInfo);
     function closePanels() {
       reading?.close();
       sourceView2?.close();
@@ -67019,7 +67035,8 @@ SHA-256: ${last.sha256}` : "";
       });
       const options = [...select.options], ids = new Set(options.map((o) => o.value));
       for (const [id2, row] of rows) if (!ids.has(id2)) {
-        row.button.remove();
+        if (info.parentElement === row.container) byId2("header-start").append(info);
+        row.container.remove();
         rows.delete(id2);
         metadata.delete(id2);
       }
@@ -67032,12 +67049,34 @@ SHA-256: ${last.sha256}` : "";
           button2.className = "session-row";
           button2.dataset.sessionId = id2;
           button2.append(label2, detail2);
-          button2.onclick = () => navigate(id2);
+          button2.onclick = async () => {
+            await navigate(id2);
+            if (context().state?.confirmed?.sessionId === id2 && !blocked() && byId2("original-save-status").hidden) {
+              info.open = true;
+              positionInfo();
+            }
+          };
           button2.onpointerdown = (event) => {
             if (blocked()) event.preventDefault();
           };
-          rows.set(id2, { button: button2, label: label2, detail: detail2 });
-          list3.append(button2);
+          const container2 = doc5.createElement("div"), close3 = doc5.createElement("button");
+          container2.className = "document-tab";
+          close3.className = "tab-close";
+          close3.type = "button";
+          close3.textContent = "\xD7";
+          close3.onpointerdown = button2.onpointerdown;
+          close3.onclick = async () => {
+            if (close3.disabled || blocked()) return;
+            const previous4 = context().state?.confirmed?.sessionId;
+            if (previous4 !== id2) await navigate(id2);
+            const action = byId2("close-current-document");
+            if (context().state?.confirmed?.sessionId !== id2 || blocked() || action.disabled) return;
+            const closed = await action.onclick();
+            if (closed && previous4 !== id2 && previous4 !== context().state?.confirmed?.sessionId) await navigate(previous4);
+          };
+          container2.append(button2, close3);
+          list3.append(container2);
+          rows.set(id2, { container: container2, button: button2, label: label2, detail: detail2, close: close3 });
         }
         const { button, label, detail } = rows.get(id2), m = metadata.get(id2);
         if (label.textContent !== option.textContent) label.textContent = option.textContent;
@@ -67049,12 +67088,19 @@ SHA-256: ${last.sha256}` : "";
         detail.hidden = !c.unavailable?.(id2) && c.pendingSession !== id2;
         const title2 = option.textContent + " \xB7 " + detailText;
         if (button.title !== title2) button.title = title2;
-        button.hidden = !option.textContent.toLocaleLowerCase().includes(byId2("session-filter").value.trim().toLocaleLowerCase());
+        const { container, close: close2 } = rows.get(id2);
+        close2.disabled = button.disabled || current === "true" && !!c.state?.locked;
+        const closeLabel = "\u5173\u95ED " + option.textContent;
+        if (close2.title !== closeLabel) {
+          close2.title = closeLabel;
+          close2.setAttribute("aria-label", closeLabel);
+        }
+        button.hidden = current === "true";
+        if (current === "true" && info.parentElement !== container) {
+          container.prepend(info);
+          container.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        }
       }
-      byId2("session-filter-label").hidden = options.length < 2 && !byId2("session-filter").value;
-      byId2("session-count").textContent = String(options.length);
-      byId2("session-empty").hidden = [...rows.values()].some((r) => !r.button.hidden);
-      byId2("session-empty").textContent = options.length ? "\u6CA1\u6709\u5339\u914D\u7684\u5DF2\u6253\u5F00\u6587\u6863\u3002" : "\u6253\u5F00\u4E00\u4EFD\u6587\u6863\uFF0C\u6216\u4ECE\u65B0\u7684\u8349\u7A3F\u5F00\u59CB\u3002";
     }
     function sync() {
       if (!enabled) return;
@@ -67069,7 +67115,6 @@ SHA-256: ${last.sha256}` : "";
       byId2("show-drafts").disabled = !!blocked() || byId2("draft-recovery-panel").hidden;
       byId2("show-details").disabled = !!blocked() || !s;
       byId2("empty-new").disabled = !!blocked() || byId2("new-temporary").disabled;
-      byId2("session-filter").disabled = !!(context().loading || s?.historyPending || s?.compositionInvalid || s?.composing);
       let count2 = characterCounts.get(current);
       if (current && count2 === void 0) {
         count2 = current.source.replace(/\s/gu, "").length.toLocaleString();
@@ -67078,7 +67123,6 @@ SHA-256: ${last.sha256}` : "";
       byId2("document-statistics").textContent = current ? count2 + " \u5B57\u7B26" : "";
       if (current?.sessionId !== previousSession) {
         byId2("document-scroll").scrollTop = 0;
-        byId2("session-filter").value = "";
         previousSession = current?.sessionId;
       }
       byId2("details-document-name").textContent = current?.label || "\u672A\u6253\u5F00\u6587\u6863";
@@ -67102,8 +67146,8 @@ SHA-256: ${last.sha256}` : "";
       enabled = true;
       byId2("writing-app").hidden = false;
       byId2("titlebar-actions").append(byId2("new-temporary"), byId2("open-file"));
-      byId2("file-actions-content").prepend(byId2("show-drafts"));
-      byId2("header-start").append(byId2("document-info"), byId2("titlebar-actions"));
+      byId2("file-actions-content").prepend(byId2("save-original"), byId2("show-drafts"));
+      byId2("header-start").append(byId2("session-list"), byId2("titlebar-actions"));
       byId2("header-end").prepend(byId2("writing-actions"));
       byId2("writing-actions").append(byId2("file-actions"));
       byId2("writing-app").prepend(byId2("document-header"));
@@ -67794,15 +67838,6 @@ SHA-256: ${last.sha256}` : "";
     },
     open: (id2) => openDocument(false, false, null, null, null, id2)
   });
-  function persistentCopyNote(receipt) {
-    if (receipt?.ok === true && receipt.state === "created-confirmed" && receipt.created === true && Number.isSafeInteger(receipt.revision) && receipt.revision >= 0) {
-      return `\u5DF2\u786E\u8BA4\u6587\u4EF6\u526F\u672C\uFF1A\u4FEE\u8BA2 ${receipt.revision}\u3002\u4E0D\u5305\u542B\u540E\u7EED\u7F16\u8F91\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002`;
-    }
-    if (receipt && receipt.created !== false && receipt.state !== "not-created") {
-      return "\u521B\u5EFA\u7ED3\u679C\u672A\u786E\u8BA4\uFF0C\u6587\u4EF6\u53EF\u80FD\u5DF2\u5B58\u5728\u3002\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u52FF\u91CD\u590D\u521B\u5EFA\u3002";
-    }
-    return "\u5C1A\u65E0\u5DF2\u786E\u8BA4\u7684\u6587\u4EF6\u526F\u672C\u3002\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002";
-  }
   var readOnlyWindow = false;
   var readOnlyDocument = () => controller?.state().confirmed.readOnly === true || readOnlyWindow && controller?.state().confirmed.temporary !== true;
   var compositionView = null;
@@ -67974,8 +68009,6 @@ SHA-256: ${last.sha256}` : "";
     drafts.set(selected, s.recoveryRecords);
     const records = s.recoveryRecords.filter((r) => r.reason !== "edit-queue-full");
     byId("documents").value = selected;
-    const currentOption = [...byId("documents").options].find((o) => o.value === selected);
-    if (currentOption && currentOption.textContent !== s.confirmed.label) currentOption.textContent = s.confirmed.label;
     if (byId("source").textContent !== s.confirmed.source) byId("source").textContent = s.confirmed.source;
     byId("recovery").textContent = records.map((r) => `Record ${r.id}: ${r.reason}; base revision ${r.baseRevision}; ${r.mainMatchesDraft ? "snapshot matches" : "not reapplied"}
 ${r.source}${"visibleText" in r ? `
@@ -68011,13 +68044,21 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("edit-copy").disabled = busy || activeInvalid() || s.locked || s.recoveryRecords.length > 0;
       byId("local-save-copy").hidden = !automaticFiles || byId("edit-copy").hidden;
       byId("local-save-copy").disabled = byId("edit-copy").disabled;
-      byId("document-name").textContent = current.label;
-      byId("document-full-name").textContent = current.label;
-      byId("document-location").textContent = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
-      byId("document-info").querySelector("summary").title = current.label;
+      const option = [...byId("documents").options].find((item3) => item3.value === current.sessionId);
+      if (option && option.textContent !== current.label) option.textContent = current.label;
+      for (const id2 of ["document-name", "document-full-name"]) {
+        const label = byId(id2);
+        if (label.textContent !== current.label) label.textContent = current.label;
+      }
+      const location = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
+      if (byId("document-location").textContent !== location) byId("document-location").textContent = location;
+      const title = byId("document-info").querySelector("summary");
+      if (title.title !== current.label) {
+        title.title = current.label;
+        title.setAttribute("aria-label", current.label + "\uFF0C\u6587\u4EF6\u4FE1\u606F");
+      }
       updateFileBadge(s);
       byId("readonly-badge").title = temporary ? "\u672C\u5730\u5907\u4EFD\u4E0E\u53E6\u5B58\u6587\u4EF6\u662F\u4E0D\u540C\u72B6\u6001\uFF0C\u8BF7\u67E5\u770B\u65C1\u8FB9\u7684\u5907\u4EFD\u63D0\u793A\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u7F16\u8F91\u526F\u672C\u53EF\u901A\u8FC7\u4FDD\u5B58\u6309\u94AE\u5199\u56DE\u652F\u6301\u7684\u672C\u5730\u6587\u4EF6\u3002";
-      byId("document-info-note").textContent = temporary ? current.originalSave?.available ? current.automaticSave ? "\u6B63\u6587\u81EA\u52A8\u4FDD\u5B58\u3002\u78C1\u76D8\u53D8\u5316\u65F6\u81EA\u52A8\u6838\u5BF9\uFF1B\u53D1\u751F\u51B2\u7A81\u53EF\u5728\u8BE6\u60C5\u4E2D\u6BD4\u8F83\u7248\u672C\u3002" : "\u5DF2\u5173\u8054\u6587\u4EF6\u3002\u70B9\u51FB\u4FDD\u5B58\u5199\u56DE\u6587\u4EF6\u3002" : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? "Limited writing. Test copies are disposable; this document remains Not saved." : "Limited paragraph writing. No save or export is available." : "\u539F\u6587\u4EF6\u53EA\u8BFB\u3002\u6682\u4E0D\u652F\u6301\u7684 Markdown \u683C\u5F0F\u6309\u539F\u6587\u663E\u793A\u3002";
       byId("temporary-notice").hidden = !temporary;
       byId("documents").hidden = true;
       document.title = fileWindowTitle(current);
@@ -68604,7 +68645,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("empty-state").hidden = true;
       document.body.dataset.documentState = "open";
       window.scrollTo(0, 0);
-      if (!comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous4?.readOnly && previous4.sessionId !== candidate.sessionId) {
+      if (!automaticFiles && !comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous4?.readOnly && previous4.sessionId !== candidate.sessionId) {
         try {
           const closed = await api.close({ sessionId: previous4.sessionId, expectedRevision: previous4.revision });
           if (closed.ok) {
@@ -68615,6 +68656,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
         }
       }
       viewerStatus(comparedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u65B0\u7248\uFF0C\u53EF\u76F4\u63A5\u7F16\u8F91\uFF1B\u539F\u6765\u7684\u4FEE\u6539\u548C\u64A4\u9500\u5386\u53F2\u4FDD\u7559\u3002" : candidate.automaticSave ? "\u5DF2\u5173\u8054\u6587\u4EF6\uFF0C\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : r.openedForWriting === true ? "\u5DF2\u6253\u5F00\uFF0C\u53EF\u76F4\u63A5\u5199\u4F5C\u3002\u4FDD\u5B58\u540E\u66F4\u65B0\u539F\u6587\u4EF6\u3002" : linkedRequest ? "\u5DF2\u5355\u72EC\u6253\u5F00\u78C1\u76D8\u7248\uFF0C\u539F\u6587\u4E0E\u8349\u7A3F\u4FDD\u7559\u3002\u9700\u8981\u7F16\u8F91\u6B64\u7248\u672C\uFF0C\u8BF7\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : draftId ? r.recovered?.warning ? "\u5DF2\u6062\u590D\u8F83\u65E9\u7684\u53EF\u9A8C\u8BC1\u8349\u7A3F\uFF0C\u8F83\u65B0\u8BB0\u5F55\u65E0\u6CD5\u786E\u8BA4\u4E14\u5DF2\u4FDD\u7559\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : "\u5DF2\u6062\u590D\u672C\u5730\u8349\u7A3F\u4E3A\u72EC\u7ACB\u526F\u672C\u3002\u64A4\u9500\u5386\u53F2\u4ECE\u6B64\u5904\u91CD\u65B0\u5F00\u59CB\uFF1B\u5F53\u524D\u4E3A\u72EC\u7ACB\u8349\u7A3F\u3002" : editingCopy ? "\u5DF2\u521B\u5EFA\u72EC\u7ACB\u7F16\u8F91\u526F\u672C\uFF0C\u539F\u6587\u4EF6\u4FDD\u6301\u53EA\u8BFB\uFF1B\u78C1\u76D8\u4E0A\u7684\u540E\u7EED\u53D8\u5316\u4E0D\u4F1A\u81EA\u52A8\u5BFC\u5165\u3002" : temporary ? "\u8349\u7A3F\u5DF2\u5C31\u7EEA\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u624D\u80FD\u5728 Finder \u4E2D\u627E\u5230\u3002" : automaticFiles ? "\u5F53\u524D\u6587\u4EF6\u53EA\u8BFB\u3002\u53EF\u53E6\u5B58\u5230\u672C\u673A\u7EE7\u7EED\u5199\u4F5C\uFF0C\u6216\u5148\u521B\u5EFA\u7F16\u8F91\u526F\u672C\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u70B9\u51FB\u300C\u7F16\u8F91\u526F\u672C\u300D\u5F00\u59CB\u4FEE\u6539\u3002");
+      if (candidate.automaticSave) queueFileCheck();
       return { ok: true, sessionId: candidate.sessionId };
     } catch {
       if (!reused && candidate && selected !== candidate.sessionId) {
@@ -68752,6 +68794,11 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     const result = api.reconcileFile({ sessionId: selected, expectedRevision: s.confirmed.revision });
     const next = result?.snapshot;
     if (!result.ok || next?.sessionId !== selected) return;
+    for (const { id: id2, label } of result.labels || []) {
+      const option = [...byId("documents").options].find((o) => o.value === id2);
+      if (option && option.textContent !== label) option.textContent = label;
+    }
+    writingShell.sync();
     if (next.revision === s.confirmed.revision && next.source === s.source) controller.refresh(result);
     else if (next.revision === s.confirmed.revision + 1 && !next.dirty) {
       adoptDiskVersion(next);
@@ -68767,7 +68814,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     checkTimer = setTimeout(checkCurrentFile, 60);
   }
   api.onFileUpdate?.((id2) => {
-    if (id2 === selected) queueFileCheck();
+    queueFileCheck();
   });
   window.addEventListener("focus", queueFileCheck);
   api.onReady((data2) => {
