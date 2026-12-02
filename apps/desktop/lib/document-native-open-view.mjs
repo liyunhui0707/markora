@@ -10,7 +10,7 @@ const messages = {
   'file-unavailable': '文件已不存在。',
   'read-failed': '无法读取文件，请检查访问权限。',
   'native-file-changed': '磁盘文件已变化，已打开的原文和草稿均保留。请通过「打开…」重新选择以读取新版。',
-  'ipc-outcome-unknown': '打开结果尚未确认，请检查侧栏；不要重复操作。',
+  'ipc-outcome-unknown': '打开结果尚未确认，请点击标题栏文件名核对已打开文档；不要重复操作。',
 };
 export function createNativeOpenView({ api, byId, canOpen, open }) {
   let enabled = false, running = false, manual = false, requests = [], overflow = 0, message = '', refreshEpoch = 0;

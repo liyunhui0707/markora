@@ -24,8 +24,9 @@ test('controlled input lifecycle: composed text, cancellation and history across
    const node=p.locator(selector).filter({hasText:text}).first();await caret(node);const before=await snap();
    await cdp.send('Input.imeSetComposition',{text:'mo',selectionStart:2,selectionEnd:2});await expect(p.locator('#status')).toContainText('"composing":true');
    await cdp.send('Input.imeSetComposition',{text:'moxing',selectionStart:6,selectionEnd:6});expect((await snap()).source).toBe(source);expect((await snap()).revision).toBe(before.revision);
-   // Stable controls retain an intent entry; native composition still prevents execution.
-   for(const id of ['show-source','create-test-copy','save-original','close-current-document'])await expect(p.locator('#'+id)).toBeEnabled();
+   // Save can explain an active composition. Closing stays disabled until it settles.
+   for(const id of ['show-source','create-test-copy','save-original'])await expect(p.locator('#'+id)).toBeEnabled();
+   await expect(p.locator('#close-current-document')).toBeDisabled();
    await app.evaluate(({Menu})=>{const item=Menu.getApplicationMenu().items.find(i=>i.label==='文件').submenu.items.find(i=>i.label==='保存');item.click();});
    await expect(p.locator('#workflow-status')).toContainText('请先完成当前选词');expect((await snap()).revision).toBe(before.revision);await expect(p.locator('dialog[open]')).toHaveCount(0);
    const backupDuring=await snap();expect(backupDuring.draftBackup.revision).toBe(before.revision);await p.keyboard.press('F6');await expect(p.locator('#editor .tiptap')).toBeFocused();
@@ -39,5 +40,9 @@ test('controlled input lifecycle: composed text, cancellation and history across
   await cdp.send('Input.imeSetComposition',{text:'yuanma',selectionStart:6,selectionEnd:6});await expect(p.locator('#apply-source')).toBeDisabled();expect((await snap()).source).toBe(source);
   await cdp.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});await expect(p.locator('#apply-source')).toBeEnabled();await p.keyboard.press('Escape');await expect(p.locator('#source-dialog')).toBeHidden();expect((await snap()).source).toBe(source);
   expect(await fs.readFile(original,'utf8')).toBe('\ufeff'+source);expect(faults).toEqual([]);expect(network).toEqual([]);evidence.sourceCancellation=true;evidence.passed=true;
+ }catch(error){
+  console.error('Controlled input assertion failed:',error);
+  await cdp.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0}).catch(()=>{});
+  throw error;
  }finally{await closeDocumentApp(app,{page:p,evidencePath:info.outputPath('close-diagnostic.json')});evidence.exit=await exit;expect(evidence.exit).toEqual({code:0,signal:null});await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({...evidence,faults,network},null,2));}
 });

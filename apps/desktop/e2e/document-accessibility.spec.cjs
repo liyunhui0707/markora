@@ -43,7 +43,7 @@ test('keyboard workspace: named content, roving tools, modal focus and contrast 
   await expect(editor).toHaveCSS('outline-style','none');
   await clickWorkspaceControl(p,'toggle-document-outline');
   await editor.focus();await p.keyboard.press('F6');await expect(p.locator('#outline-filter')).toBeFocused();
-  await p.keyboard.press('F6');await expect(p.locator('#session-filter')).toBeFocused();
+  await p.keyboard.press('F6');await expect(p.locator('#document-info > summary')).toBeFocused();
   await p.keyboard.press('Shift+F6');await expect(p.locator('#outline-filter')).toBeFocused();
   await p.keyboard.press('Shift+F6');await expect(editor).toBeFocused();
   await expect(editor).toHaveCSS('outline-style','solid');
@@ -68,7 +68,7 @@ test('keyboard workspace: named content, roving tools, modal focus and contrast 
   await expect(p.locator('#close-document-details-dialog')).toBeFocused();
   await p.locator('#inspect-linked-file').focus();await p.keyboard.press('Enter');await expect(p.locator('#linked-file-status')).toContainText('一致');
   await p.keyboard.press('Tab');await expect(p.locator('#open-linked-file')).toBeFocused();await p.keyboard.press('Tab');await expect(p.locator('#reveal-linked-file')).toBeFocused();
-  await p.keyboard.press('Escape');await expect(p.locator('#show-details')).toBeFocused();expect((await snap()).source).toBe(before.source);
+  await p.keyboard.press('Escape');await expect(p.locator('#file-actions-toggle')).toBeFocused();expect((await snap()).source).toBe(before.source);
   // Actual rendered palette, rather than assertions about particular CSS strings.
   evidence.contrast=[];
   for(const theme of ['light','dark']){
@@ -80,12 +80,11 @@ test('keyboard workspace: named content, roving tools, modal focus and contrast 
     return {mutedPaper:ratio('--muted','--paper'),mutedPanel:ratio('--muted','--panel'),mutedActive:ratio('--muted','--active'),accentPaper:ratio('--accent','--paper')};
    });evidence.contrast.push({theme,...ratios});for(const value of Object.values(ratios))expect(value).toBeGreaterThanOrEqual(4.5);
   }
-  // Narrow sidebar can be entered, then dismissed without reaching behind it.
+  // The document switcher remains keyboard accessible in a narrow window.
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(700,800));
-  await expect.poll(()=>p.evaluate(()=>innerWidth)).toBe(700);await expect(p.locator('#toggle-session-sidebar')).toHaveAttribute('aria-expanded','false');
-  await p.locator('#toggle-session-sidebar').focus();await p.keyboard.press('Enter');await expect(p.locator('#session-filter')).toBeFocused();
-  await p.keyboard.press('Escape');await expect(p.locator('#toggle-session-sidebar')).toBeFocused();
-  await expect(p.locator('#toggle-session-sidebar')).toHaveAttribute('aria-expanded','false');
+  const title=p.locator('#document-info > summary');
+  await title.focus();await p.keyboard.press('Enter');await expect(p.locator('#document-info')).toHaveAttribute('open','');
+  await p.keyboard.press('Escape');await expect(title).toBeFocused();await expect(p.locator('#document-info')).not.toHaveAttribute('open','');
   // Activate a formatting command by keyboard, then undo through the real controller.
   // Prepare an exact browser selection; platform line-navigation shortcuts are not this test's subject.
   await p.locator('#editor p').first().evaluate(n=>{n.closest('.tiptap').focus();const r=document.createRange();r.selectNodeContents(n);

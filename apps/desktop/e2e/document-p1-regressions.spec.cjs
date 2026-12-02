@@ -1,4 +1,4 @@
-const {clickWorkspaceControl, workspaceControl} = require('./helpers/document-workspace-control.cjs');
+const {switchWorkspaceDocument, clickWorkspaceControl, workspaceControl} = require('./helpers/document-workspace-control.cjs');
 const {createMarkdownCopy,closeDocumentApp}=require('./helpers/document-file-actions.cjs');
 const { test, expect, _electron: electron } = require('@playwright/test');
 const { authorMixedDocument } = require('./common-authoring.cjs');
@@ -32,8 +32,8 @@ async function captureTestWindow(app, file) {
   await fs.writeFile(file, Buffer.from(base64, 'base64'));
 }
 async function selectDocument(page, id) {
-  if (!(await page.locator('#documents').isVisible())) await page.locator('#document-info > summary').click();
-  await page.locator('#documents').selectOption(id);
+  if (await page.locator('#documents').isVisible()) await page.locator('#documents').selectOption(id);
+  else await switchWorkspaceDocument(page,id);
 }
 async function usingDemo(body, info, secondSource = null, readOnly = false, testCopy = false, persistentCopy = false, createdMetadataTarget = null, draftOptions = {}) {
   if (!process.env.E2E_ELECTRON_EXECUTABLE) throw Error('An explicit isolated Electron executable is required');
@@ -128,6 +128,9 @@ async function usingDemo(body, info, secondSource = null, readOnly = false, test
       } else await expect(page.locator('#connect')).toBeDisabled(); // Reload has no new main grant.
     }
     functional = true;
+  } catch (error) {
+    console.error('Document regression failed before teardown:', error.message);
+    throw error;
   } finally {
     if (group === child.pid) ids = [...new Set([...ids, ...owned(child.pid)])];
     timer = setTimeout(() => { watchdog = true; if (group === child.pid && !gone(-group)) process.kill(-group, 'SIGKILL'); else if (!gone(child.pid)) child.kill('SIGKILL'); }, 45000);
@@ -599,7 +602,7 @@ test('document-first read-only opens two directories, keeps failures and renders
   });
   const choose=choice=>app.evaluate((_,choice)=>{globalThis.pickerQueue.push(choice);},choice);
   const identity=async()=>JSON.parse(await page.locator('#status').textContent()).activeSessionId;
-  await choose({canceled:false,filePaths:[a]});await page.locator('#open-file').click();
+  await choose({canceled:false,filePaths:[a]});await clickWorkspaceControl(page,'open-file');
   await expect(page.locator('#document-name')).toHaveText('x.md');await expect(page.locator('#document-location')).toHaveText(path.dirname(a));
   await expect(page.locator('#editor h1')).toHaveText('File A');await expect(page.locator('#editor strong')).toHaveText('粗体');
   await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
@@ -613,10 +616,10 @@ test('document-first read-only opens two directories, keeps failures and renders
   }
   expect((await snapshot(first)).snapshot).toEqual(before);
   await choose({canceled:true,filePaths:[]});await page.keyboard.press('Meta+o');
-  await expect(page.locator('#viewer-status')).toContainText('已取消打开');expect(await identity()).toBe(first);
-  await choose({canceled:false,filePaths:[path.join(root,'missing.md')]});await page.locator('#open-file').click();
+  await expect(page.locator('#viewer-status')).not.toContainText('已取消打开');expect(await identity()).toBe(first);
+  await choose({canceled:false,filePaths:[path.join(root,'missing.md')]});await clickWorkspaceControl(page,'open-file');
   await expect(page.locator('#viewer-status')).toContainText('所选文件已不存在');expect(await identity()).toBe(first);
-  await choose({canceled:false,filePaths:[denied]});await page.locator('#open-file').click();
+  await choose({canceled:false,filePaths:[denied]});await clickWorkspaceControl(page,'open-file');
   await expect(page.locator('#viewer-status')).toContainText('UTF-8');expect(await identity()).toBe(first);await expect(page.locator('#editor h1')).toHaveText('File A');
   await choose({canceled:false,filePaths:[b]});await page.keyboard.press('Meta+o');
   await expect(page.locator('#document-name')).toHaveText('Y.md');await expect(page.locator('#document-location')).toHaveText(path.dirname(b));
@@ -667,10 +670,10 @@ test('document UI V2 empty, Chinese and English layouts preserve readonly open f
   await expect(page.locator('#document-location')).toBeVisible();await capture('ui-v1-file-details-390');await page.locator('#document-info summary').click();
   await size(1440,900);await layout('English 1440');await capture('ui-v1-english-1440');
   const id=JSON.parse(await page.locator('#status').textContent()).activeSessionId,before=(await snapshot(id)).snapshot;
-  await choose(null);await page.keyboard.press('Meta+o');await expect(page.locator('#viewer-status')).toContainText('已取消打开');
+  await choose(null);await page.keyboard.press('Meta+o');await expect(page.locator('#viewer-status')).not.toContainText('已取消打开');
   expect((await snapshot(id)).snapshot).toEqual(before);await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
   await expect(page.locator('#editor script,#editor img,#editor a')).toHaveCount(0);expect(await page.evaluate(()=>window.__uiUnsafe)).toBeUndefined();
-  await choose(a);await page.locator('#open-file').click();await expect(page.locator('#editor h1')).toHaveText('把文字放在中央');
+  await choose(a);await clickWorkspaceControl(page,'open-file');await expect(page.locator('#editor h1')).toHaveText('把文字放在中央');
   expect(await fs.readFile(a,'utf8')).toBe(cn);expect(await fs.readFile(b,'utf8')).toBe(en);
   await info.attach('ui-layout-metrics',{body:JSON.stringify(metrics),contentType:'application/json'});
   await info.attach('ui-synthetic-originals',{body:JSON.stringify({a,b,sha256A:require('node:crypto').createHash('sha256').update(cn).digest('hex'),sha256B:require('node:crypto').createHash('sha256').update(en).digest('hex')}),contentType:'application/json'});
@@ -724,7 +727,7 @@ test('document writing entry V1 keyboard paragraphs, temporary isolation and rea
   await select('#editor p:first-of-type',first.length);await page.keyboard.insertText('!');await settled();
   await page.keyboard.press('Meta+z');await settled();expect((await snapshot(a)).snapshot.source).toBe(written);
   await app.evaluate(()=>globalThis.writingChoices.push({canceled:true,filePaths:[]}));await page.keyboard.press('Meta+o');
-  await expect(page.locator('#viewer-status')).toContainText('已取消打开');expect(await id()).toBe(a);
+  await expect(page.locator('#viewer-status')).not.toContainText('已取消打开');expect(await id()).toBe(a);
   // Genuine stale revision produces a protected local draft; switching never discards it.
   const current=(await snapshot(a)).snapshot;
   expect((await page.evaluate(data=>window.documentDemo.edit(data),{sessionId:a,expectedRevision:current.revision,from:1,to:2,insert:'X'})).ok).toBe(true);
@@ -803,7 +806,7 @@ test('save copy UI V1 creates confirmed revision, preserves writing and reopens 
   // The creator's actual OS process has exited (shared helper verifies code/signal/watchdog).
   await usingDemo(async ({ app, page, snapshot }) => {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, receipt.filePath);
-    await page.locator('#open-file').click(); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     const id = JSON.parse(await page.locator('#status').textContent()).activeSessionId;
     expect((await snapshot(id)).snapshot.source).toBe(original.toString());
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
@@ -827,7 +830,7 @@ test('persistent copy V1 creates a selected new file and reopens after Electron 
   const target = path.join(dir, 'persistent.md');
   let receipt, original;
   await usingDemo(async ({ app, page, snapshot, settled, select }) => {
-    await page.locator('#new-temporary').click(); await expect(page.locator('#editor p')).toHaveCount(1);
+    await clickWorkspaceControl(page,'new-temporary'); await expect(page.locator('#editor p')).toHaveCount(1);
     const id = () => page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
     await page.locator('#editor p').click(); await page.keyboard.type('First '); await page.keyboard.insertText('中文😀'); await settled();
     await page.keyboard.type(' [ ]'); await settled();
@@ -853,7 +856,7 @@ test('persistent copy V1 creates a selected new file and reopens after Electron 
     expect(saveOptions.message).toContain('主文件夹、桌面、文稿、资源库及同步目录不受支持');
     expect(saveOptions.message).toContain('主文件夹直属');
     expect(saveOptions.message).toContain('支持通过检查的下载目录');
-    await expect(page.locator('#test-copy-operation')).toContainText('create-cancelled');
+    await expect(page.locator('#test-copy-operation')).not.toContainText('create-cancelled');
     expect((await snapshot(temporary)).snapshot.source).toBe(before.source);
     await expect.poll(async () => { try { await fs.lstat(target); return true; } catch { return false; } }).toBe(false);
     await app.evaluate(() => { globalThis.persistentDialog.canceled = false; });
@@ -879,7 +882,7 @@ test('persistent copy V1 creates a selected new file and reopens after Electron 
     expect((await fs.readFile(target)).equals(original)).toBe(true);
     const current = (await snapshot(temporary)).snapshot;
     await app.evaluate(() => { globalThis.persistentDialog.canceled = true; });
-    await create(); await expect(page.locator('#test-copy-operation')).toContainText('create-cancelled');
+    await create(); await expect(page.locator('#test-copy-operation')).not.toContainText('create-cancelled');
     await expect(page.locator('#test-copy-result')).toHaveText(lastConfirmed);
     expect((await snapshot(temporary)).snapshot).toEqual(current);
     expect((await fs.readFile(target)).equals(original)).toBe(true);
@@ -887,7 +890,7 @@ test('persistent copy V1 creates a selected new file and reopens after Electron 
   }, info, null, true, true, true, target);
   await usingDemo(async ({ app, page, snapshot }) => {
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, target);
-    await page.locator('#open-file').click(); await expect(page.locator('#document-name')).toHaveText('persistent.md');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#document-name')).toHaveText('persistent.md');
     const id = await page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
     const reopened = (await snapshot(id)).snapshot; expect(reopened.readOnly).toBe(true); expect(reopened.source).toBe(original.toString());
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false'); await expect(page.locator('#create-test-copy')).toBeHidden();
@@ -923,7 +926,7 @@ test('existing document editing V1 forks, writes paragraphs and persistently reo
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
       dialog.showMessageBoxSync = () => 1;
     }, originalPath);
-    await page.locator('#open-file').click(); await expect(page.locator('#document-name')).toHaveText('original.md');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#document-name')).toHaveText('original.md');
     const active = () => page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
     const original = await active(), originalSnapshot = (await snapshot(original)).snapshot;
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
@@ -961,7 +964,7 @@ test('existing document editing V1 forks, writes paragraphs and persistently reo
       dialog.showSaveDialog = async () => ({ canceled: globalThis.editingSaveCancel, filePath });
     }, target);
     const create = async () => { await createMarkdownCopy(page); };
-    await create(); await expect(page.locator('#test-copy-operation')).toContainText('create-cancelled');
+    await create(); await expect(page.locator('#test-copy-operation')).not.toContainText('create-cancelled');
     expect((await snapshot(copy)).snapshot.source).toBe(split); await expect.poll(() => fs.access(target).then(() => true, () => false)).toBe(false);
     await app.evaluate(() => { globalThis.editingSaveCancel = false; });
     await expect(page.locator('#create-test-copy')).toHaveText('Save as new file…');
@@ -1008,7 +1011,7 @@ test('existing document editing V1 lost copy response keeps original identity an
   const root = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'editing-copy-lost-'));
   const file = path.join(root, 'original.md'); await fs.writeFile(file, 'Original synthetic text.');
   await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); dialog.showMessageBoxSync = () => 1; }, file);
-  await page.locator('#new-temporary').click(); await page.locator('#editor p').click(); await page.keyboard.type('Retained writing'); await settled();
+  await clickWorkspaceControl(page,'new-temporary'); await page.locator('#editor p').click(); await page.keyboard.type('Retained writing'); await settled();
   const temp = await page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
   // Genuine stale revision produces a recovery record before switching away.
   // Do not assume keyboard batching; obtain the authoritative revision first.
@@ -1016,7 +1019,7 @@ test('existing document editing V1 lost copy response keeps original identity an
   await page.evaluate(q => window.documentDemo.edit(q), { sessionId: temp, expectedRevision: current.revision, from: 1, to: 1, insert: 'MAIN ' });
   await select('#editor p', 0); await page.keyboard.type('D'); await settled(); await expect(page.locator('#status')).toContainText('stale-revision');
   const savedDraft = await page.locator('#recovery').textContent(); expect(savedDraft).toContain('DRetained writing');
-  await page.locator('#open-file').click(); await expect(page.locator('#document-name')).toHaveText('original.md');
+  await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#document-name')).toHaveText('original.md');
   const original = await page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
   const originalState = (await snapshot(original)).snapshot;
   await app.evaluate(({ ipcMain }) => {
@@ -1045,7 +1048,7 @@ for (const complex of [false, true]) test(`existing editing QA browser compositi
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); dialog.showMessageBoxSync = () => 1;
   }, originalPath);
-  await page.locator('#open-file').click(); await expect(page.locator('#edit-copy')).toBeVisible();
+  await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#edit-copy')).toBeVisible();
   const active = () => page.evaluate(() => JSON.parse(document.querySelector('#status').textContent).activeSessionId);
   const originalId = await active(); await page.locator('#edit-copy').click();
   await expect(page.locator('#readonly-badge')).toHaveText('本地草稿'); const copy = await active();
@@ -1312,7 +1315,7 @@ test('paste V1 accepts plain clipboard text and preserves the original session',
     await create(); await expect(page.locator('#test-copy-operation')).toContainText('同名目标已存在');
     await expect(page.locator('#test-copy-result')).toHaveText(last);
     await app.evaluate(() => { globalThis.pasteSaveCancel = true; });
-    await create(); await expect(page.locator('#test-copy-operation')).toContainText('操作已取消');
+    await create(); await expect(page.locator('#test-copy-operation')).not.toContainText('操作已取消');
     const hiddenDir = path.join(root, '.unsupported-export');
     await fs.mkdir(hiddenDir);
     await app.evaluate((_, filePath) => { globalThis.pasteSaveCancel = false; globalThis.pasteSaveTarget = filePath; }, path.join(hiddenDir, 'not-supported.md'));
@@ -1418,7 +1421,7 @@ test('multiline paste V1 writes paragraphs atomically and reopens a faithful new
     const beforeCancel = (await snapshot(copy)).snapshot.source;
     await app.evaluate(({ dialog }) => { dialog.showSaveDialog = async () => ({ canceled: true }); });
     await createMarkdownCopy(page);
-    await expect(page.locator('#test-copy-operation')).toContainText('操作已取消');
+    await expect(page.locator('#test-copy-operation')).not.toContainText('操作已取消');
     expect((await snapshot(copy)).snapshot.source).toBe(beforeCancel);
     expect((await fs.readFile(target)).equals(savedBytes)).toBe(true); expect((await fs.readFile(originalFile)).equals(originalBytes)).toBe(true);
     await page.screenshot({ path: info.outputPath('multiline-paste.png') });
@@ -1449,7 +1452,7 @@ test('local drafts V1 restores two confirmed documents after direct process exit
   const secondText = 'Independent second draft 中文😀';
   await usingDemo(async ({ app, page, snapshot, select, settled }) => {
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, originalPath);
-    await page.locator('#open-file').click(); await expect(page.locator('#document-name')).toHaveText('original.md');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#document-name')).toHaveText('original.md');
     originalSession = await page.locator('#documents').inputValue();
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
     await page.locator('#edit-copy').click(); await expect(page.locator('#readonly-badge')).toHaveText('本地草稿');
@@ -1459,7 +1462,7 @@ test('local drafts V1 restores two confirmed documents after direct process exit
     await expect(page.locator('#draft-backup-status')).toContainText(`本地草稿已备份（修订 ${expected.revision}）`);
     expect(expected.source).toBe(raw.slice(1).replace('First 中文😀', 'First 中文😀 accepted 编辑'));
     for (const op of ['edit', 'save']) expect((await page.evaluate(({ op, id }) => window.documentDemo[op]({ sessionId: id, expectedRevision: 0 }), { op, id: originalSession })).code).toBe('read-only-document');
-    await page.locator('#new-temporary').click(); await page.locator('#editor p').click(); await page.keyboard.insertText(secondText); await settled();
+    await clickWorkspaceControl(page,'new-temporary'); await page.locator('#editor p').click(); await page.keyboard.insertText(secondText); await settled();
     await expect(page.locator('#draft-backup-status')).toContainText('本地草稿已备份');
     expect((await page.evaluate(() => window.documentDemo.listDrafts())).drafts.length).toBe(2);
     expect((await snapshot(id)).snapshot.source).toBe(expected.source);
@@ -1468,7 +1471,7 @@ test('local drafts V1 restores two confirmed documents after direct process exit
   }, info, null, true, false, false, null, { root: draftRoot, directExit: true });
   // Only after the first process has exited: a new independent Electron instance.
   await usingDemo(async ({ app, page, snapshot, select, settled }) => {
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await expect(page.locator('#draft-recovery-list > p')).toHaveCount(2);
     const firstRow = page.locator('#draft-recovery-list > p').filter({ hasText: expected.label });
     await firstRow.getByRole('button', { name: '恢复副本' }).click();
@@ -1478,7 +1481,7 @@ test('local drafts V1 restores two confirmed documents after direct process exit
     expect(recovered.canUndo).toBe(false); expect(recovered.canRedo).toBe(false); expect(recovered.temporary).toBe(true);
     expect(firstId).not.toBe(originalSession); await expect(page.locator('#readonly-badge')).toHaveText('本地草稿');
     await expect(page.locator('#draft-backup-status')).toContainText('本地草稿已备份（修订 0）');
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await page.locator('#draft-recovery-list > p').filter({ hasText: '未命名' }).getByRole('button', { name: '恢复副本' }).click();
     const secondId = await page.locator('#documents').inputValue(); expect((await snapshot(secondId)).snapshot.source).toBe(secondText);
     await selectDocument(page, firstId); await select('#editor p:first-of-type', 0);
@@ -1508,7 +1511,7 @@ test('local drafts V1 restores two confirmed documents after direct process exit
   }, info, null, true, true, true, null, { root: draftRoot });
   await usingDemo(async ({ app, page, snapshot }) => {
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, target);
-    await page.locator('#open-file').click(); await expect(page.locator('#document-name')).toHaveText('recovered-new.md');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#document-name')).toHaveText('recovered-new.md');
     const reopened = (await snapshot(await page.locator('#documents').inputValue())).snapshot;
     expect(reopened.readOnly).toBe(true); expect(reopened.source).toBe(exported.toString().slice(1)); expect(reopened.bom).toBe(true);
     expect(hash(await fs.readFile(target))).toBe(saved.sha256); expect(hash(await fs.readFile(originalPath))).toBe(hash(raw));
@@ -1527,7 +1530,7 @@ test('local drafts V1 shows corrupted-newest fallback and honest backup failure 
   expect(store.save({ id, label: 'Corrupt synthetic', revision: 9, bytes: Buffer.from('Recover this confirmed content.') }).ok).toBe(true);
   const partial = path.join(draftRoot, id + '.2.json'); await fs.writeFile(partial, '{partial', { flag: 'wx', mode: 0o600 });
   await usingDemo(async ({ page, snapshot, select, settled }) => {
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await expect(page.locator('#draft-recovery-list')).toContainText('较新记录损坏');
     await page.getByRole('button', { name: '恢复副本', exact: true }).click();
     await expect(page.locator('#viewer-status')).toContainText('已恢复较早的可验证草稿');
@@ -1559,8 +1562,8 @@ test('draft management V1 confirms reversible archive, survives restart and prot
   expect(first.ok && second.ok && corrupt.ok).toBe(true);
   await usingDemo(async ({ app, page }) => {
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, originalPath);
-    await page.locator('#open-file').click(); await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
+    await clickWorkspaceControl(page,'show-drafts');
     await expect(page.locator('#draft-recovery-status')).toContainText('待恢复 3 / 32');
     const row = page.locator(`[data-draft-id="${first.id}"]`);
     await expect(row).toContainText(first.id.slice(0, 8)); await expect(row).toContainText('修订 7');
@@ -1577,20 +1580,20 @@ test('draft management V1 confirms reversible archive, survives restart and prot
     await captureTestWindow(app, info.outputPath('draft-management-archived.png'));
   }, info, null, true, false, false, null, { root: draftRoot, directExit: true });
   await usingDemo(async ({ app, page, snapshot, select, settled }) => {
-    await page.locator('#show-drafts').click(); await page.locator('#draft-archive-panel > summary').click();
+    await clickWorkspaceControl(page,'show-drafts'); await page.locator('#draft-archive-panel > summary').click();
     await page.locator(`#draft-archive-list [data-draft-id="${first.id}"]`).getByRole('button', { name: '放回待恢复列表' }).click();
     await page.locator('#confirm-draft-management').click(); await expect(page.locator('#draft-operation-status')).toContainText('已放回');
     await page.locator(`#draft-recovery-list [data-draft-id="${first.id}"]`).getByRole('button', { name: '恢复副本' }).click();
     const id = await page.locator('#documents').inputValue(), restored = (await snapshot(id)).snapshot;
     expect(restored.source).toBe(raw.slice(1)); expect(restored.bom).toBe(true); expect(restored.revision).toBe(0);
     await expect(page.locator('#readonly-badge')).toHaveText('本地草稿');
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await expect(page.locator(`#draft-recovery-list [data-draft-id="${first.id}"]`).getByRole('button', { name: '归档', exact: true })).toBeDisabled();
     await page.locator('#close-draft-dialog').click();
     await select('#editor p:first-of-type', 0); await page.keyboard.type('EDIT '); await settled();
     await expect(page.locator('#draft-backup-status')).toContainText('本地草稿已备份');
     const before = (await snapshot(id)).snapshot; expect(before.source).toBe('EDIT ' + raw.slice(1)); expect(before.canUndo).toBe(true);
-    await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await page.locator(`[data-draft-id="${second.id}"]`).getByRole('button', { name: '归档', exact: true }).click();
     await fs.chmod(draftRoot, 0o750); await page.locator('#confirm-draft-management').click();
     await expect(page.locator('#draft-operation-status')).toContainText('草稿整理未确认');
@@ -1618,9 +1621,9 @@ test('writing UI V2 panels, composition gate, copy feedback and document switchi
       dialog.showSaveDialog = async () => { globalThis.uiSaveCalls = (globalThis.uiSaveCalls || 0) + 1; return { canceled: false, filePath: paths.target }; };
     }, { original });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200, 820));
-    await page.locator('#show-drafts').click(); await expect(page.locator('#draft-empty')).toBeVisible();
+    await clickWorkspaceControl(page,'show-drafts'); await expect(page.locator('#draft-empty')).toBeVisible();
     await captureTestWindow(app, info.outputPath('panels-empty-drafts.png')); await page.keyboard.press('Escape');
-    await page.locator('#open-file').click(); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     await clickWorkspaceControl(page,'show-details');
     await expect(page.locator('#details-document-name')).toHaveText('写作练习.md');
     await expect(page.locator('#details-document-kind')).toHaveText('原文件 · 只读');
@@ -1633,7 +1636,7 @@ test('writing UI V2 panels, composition gate, copy feedback and document switchi
     expect(await page.locator('#editor').evaluate(n => n.getBoundingClientRect().top)).toBeLessThan(160);
     await expect(page.locator('#backup-summary')).toContainText('已备份');
     await captureTestWindow(app, info.outputPath('writing-v2-editor.png'));
-    await page.locator('#show-drafts').click(); await expect(page.locator('#draft-dialog')).toBeVisible();
+    await clickWorkspaceControl(page,'show-drafts'); await expect(page.locator('#draft-dialog')).toBeVisible();
     await expect(page.locator('#close-draft-dialog')).toBeFocused();
     await expect(page.locator('#draft-recovery-list > p')).toHaveCount(1);
     await captureTestWindow(app, info.outputPath('writing-v2-drafts.png'));
@@ -1690,14 +1693,14 @@ test('writing UI V2 panels, composition gate, copy feedback and document switchi
     await captureTestWindow(app, info.outputPath('panels-details-dark-narrow.png'));
     expect(await page.locator('#document-details-dialog').evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
     await page.keyboard.press('Escape');
-    await page.locator('#toggle-session-sidebar').click(); await page.locator('#show-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts');
     await expect(page.locator('#draft-recovery-list .state-pill').first()).toHaveText('正在使用');
     await captureTestWindow(app, info.outputPath('panels-drafts-dark-narrow.png'));
     expect(await page.locator('#draft-dialog').evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
     await page.keyboard.press('Escape');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200,820));
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, target);
-    await page.locator('#open-file').click(); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await clickWorkspaceControl(page,'open-file'); await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     expect((await snapshot(await page.locator('#documents').inputValue())).snapshot.source).toBe(exported.toString());
     await expect(page.locator('#copy-operation-alert')).toBeHidden(); await expect(page.locator('#copy-summary-compact')).toBeHidden();
     expect(await fs.readFile(original, 'utf8')).toBe(raw);
@@ -1715,7 +1718,7 @@ test('writing V3 quiet composition and safe formatting export reopen', async ({}
   await fs.writeFile(original,bytes,{flag:'wx',mode:0o600});let fixture,target,exported;
   await usingDemo(async({app,page,snapshot,select,settled})=>{
     await app.evaluate(({dialog},filePath)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});},original);
-    await page.locator('#open-file').click();await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await clickWorkspaceControl(page,'open-file');await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     const originalId=await page.locator('#documents').inputValue();await expect(page.locator('#format-toolbar')).toBeHidden();
     const refusal=await page.evaluate(sessionId=>window.documentDemo.format({sessionId,expectedRevision:0,action:'heading-1',from:1,to:1}),originalId);expect(refusal.code).toBe('read-only-document');
     await page.locator('#edit-copy').click();const id=await page.locator('#documents').inputValue();
@@ -1775,7 +1778,7 @@ test('writing V3 quiet composition and safe formatting export reopen', async ({}
   },info,null,true,true,true,null,{root:draftRoot});
   await usingDemo(async({app,page,snapshot})=>{
     await app.evaluate(({dialog},filePath)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});},target);
-    await page.locator('#open-file').click();await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await clickWorkspaceControl(page,'open-file');await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     const s=(await snapshot(await page.locator('#documents').inputValue())).snapshot;
     expect(Buffer.from('\ufeff'+s.source).equals(exported)).toBe(true);await expect(page.locator('#editor h2')).toHaveText('第一段中文。');await expect(page.locator('#editor ol li')).toHaveCount(2);
     expect((await fs.readFile(original)).equals(bytes)).toBe(true);
@@ -1784,7 +1787,7 @@ test('writing V3 quiet composition and safe formatting export reopen', async ({}
 });
 
 
-test('approved shell V1 real sidebar keeps identity through switching, composition and failed IPC', async ({}, info) => {
+test('titlebar document switcher keeps identity through switching, composition and failed IPC', async ({}, info) => {
   const area = await fs.realpath(await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'approved-shell-')));
   await usingDemo(async ({app,page,root,snapshot,select,settled}) => {
     const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -1803,16 +1806,16 @@ test('approved shell V1 real sidebar keeps identity through switching, compositi
     await expect(page.locator('#session-count')).toHaveText('2');
     await select('#editor p:first-of-type',0);await page.keyboard.type('X');await settled();
     const edited=(await snapshot(copyId)).snapshot;
-    await row(sourceId).click();await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
+    await switchWorkspaceDocument(page,sourceId);await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     await expect(row(sourceId)).toHaveAttribute('aria-current','true');
-    await row(copyId).click();await expect(page.locator('#readonly-badge')).toHaveText('本地草稿');
+    await switchWorkspaceDocument(page,copyId);await expect(page.locator('#readonly-badge')).toHaveText('修改未保存');
     expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
     await clickWorkspaceControl(page,'format-undo');await settled();expect((await snapshot(copyId)).snapshot.source).toBe(raw);
     await clickWorkspaceControl(page,'format-redo');await settled();expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
-    await page.locator('#session-filter').fill('不存在');await expect(page.locator('#session-empty')).toHaveText('没有匹配的已打开文档。');
+    await page.locator('#document-info > summary').click();await page.locator('#session-filter').fill('不存在');await expect(page.locator('#session-empty')).toHaveText('没有匹配的已打开文档。');
     expect(await page.locator('#documents').inputValue()).toBe(copyId);await page.locator('#session-filter').fill('');
     await page.locator('#editor .tiptap').dispatchEvent('compositionstart',{data:''});
-    await expect(row(sourceId)).toBeDisabled();await expect(page.locator('#toggle-session-sidebar')).toBeDisabled();
+    await expect(row(sourceId)).toBeDisabled();await expect(page.locator('#session-filter')).toBeDisabled();
     await expect(page.locator('#backup-summary')).toHaveText('输入中…');
     await expect(page.locator('#copy-operation-alert')).toBeHidden();
     await page.locator('#editor .tiptap').dispatchEvent('compositionend',{data:''});await settled();
@@ -1826,23 +1829,19 @@ test('approved shell V1 real sidebar keeps identity through switching, compositi
         return original(event,payload);
       });
     },sourceId);
-    await row(sourceId).click();await expect(row(sourceId)).toBeDisabled();
+    await switchWorkspaceDocument(page,sourceId);await expect(row(sourceId)).toBeDisabled();
     await expect(row(copyId)).toHaveAttribute('aria-current','true');
     await app.evaluate(()=>globalThis.shellReject());
     await expect(page.locator('#viewer-status')).toContainText('switch-failed');
     await expect(row(copyId)).toHaveAttribute('aria-current','true');expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
     await app.evaluate(()=>globalThis.shellSnapshotRestore());
-    await row(sourceId).click();await expect(row(sourceId)).toHaveAttribute('aria-current','true');
-    await row(copyId).click();await expect(row(copyId)).toHaveAttribute('aria-current','true');
+    await switchWorkspaceDocument(page,sourceId);await expect(row(sourceId)).toHaveAttribute('aria-current','true');
+    await switchWorkspaceDocument(page,copyId);await expect(row(copyId)).toHaveAttribute('aria-current','true');
     await captureTestWindow(app,info.outputPath('approved-shell-writing.png'));
-    await page.locator('#toggle-session-sidebar').click();await expect(page.locator('#document-sidebar')).toBeHidden();
-    expect(await page.locator('#document-sidebar').evaluate(n=>n.inert)).toBe(true);
-    await page.locator('#toggle-session-sidebar').click();await expect(row(copyId)).toBeVisible();
+    await expect(page.locator('#document-sidebar')).toHaveCount(0);
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,800));
-    await expect(page.locator('#document-sidebar')).toBeHidden();
-    await expect(page.locator('#toggle-session-sidebar')).toBeVisible();
-    await page.locator('#toggle-session-sidebar').click();await expect(row(copyId)).toBeVisible();
-    await row(sourceId).click();await expect(page.locator('#document-sidebar')).toBeHidden();
+    await page.locator('#document-info > summary').click();await expect(row(copyId)).toBeVisible();
+    await switchWorkspaceDocument(page,sourceId);await expect(row(sourceId)).toBeHidden();
     await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     await captureTestWindow(app,info.outputPath('approved-shell-narrow.png'));
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -1947,7 +1946,7 @@ test('integrated appearance acceptance preserves writing across panels and respo
       await clickWorkspaceControl(page,button); await expect(page.locator('#' + panel)).toBeVisible();
       expect(await page.locator('#' + panel).evaluate(n => n.contains(document.activeElement))).toBe(true);
       await page.keyboard.press('Escape'); await expect(page.locator('#' + panel)).toBeHidden();
-      await expect(page.locator('#' + button)).toBeFocused();
+      await expect(page.locator('#' + (button === 'show-reading-settings' ? button : 'file-actions-toggle'))).toBeFocused();
     }
     if (!(await page.locator('#file-actions').evaluate(n=>n.open))) await page.locator('#file-actions-toggle').click();
     await expect(page.locator('#create-test-copy')).toBeVisible();
@@ -1957,7 +1956,7 @@ test('integrated appearance acceptance preserves writing across panels and respo
     const original = path.join(root, '给文字留一点空间 — 一份用于整体界面验收的合成文档.md');
     await fs.writeFile(original, raw, { flag: 'wx', mode: 0o600 });
     await app.evaluate(({ dialog }, filePath) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] }); }, original);
-    await page.locator('#open-file').click(); const originalId = await page.locator('#documents').inputValue();
+    await clickWorkspaceControl(page,'open-file'); const originalId = await page.locator('#documents').inputValue();
     await expect(page.locator('#editor .tiptap')).toHaveAttribute('contenteditable', 'false');
     await page.locator('#edit-copy').click(); const copyId = await page.locator('#documents').inputValue();
     await expect.poll(async () => (await snapshot(copyId)).snapshot.draftBackup.state).toBe('backed-up');
@@ -1979,14 +1978,14 @@ test('integrated appearance acceptance preserves writing across panels and respo
       const box = await page.locator('.document-info-panel').boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
       await expect(page.locator('#documents')).toHaveValue(copyId);
-      await page.locator('#documents').focus(); await page.keyboard.press('Escape');
+      await page.locator('#session-filter').focus(); await page.keyboard.press('Escape');
       await expect.soft(popup, 'Keyboard exit works at width ' + width).not.toHaveAttribute('open', '', { timeout: 500 });
       await expect.soft(title).toBeFocused();
       if (await popup.evaluate(n => n.open)) await title.click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await captureTestWindow(app, info.outputPath('acceptance-writing-narrow.png'));
-    await page.locator('#toggle-session-sidebar').click();
+    await page.locator('#document-info > summary').click();
     await page.locator('#session-list button').filter({ has: page.locator('strong') }).and(page.locator(`[data-session-id="${draftId}"]`)).click();
     await expect(page.locator('#document-sidebar')).toBeHidden();
     expect((await snapshot(draftId)).snapshot).toEqual(before);
@@ -2033,8 +2032,8 @@ test('find V1 searches readonly and editable documents without changing content 
     await expect(page.locator('#find-count')).toHaveText('无匹配');
     await clickWorkspaceControl(page,'format-redo'); await settled(); await expect(page.locator('#find-count')).toHaveText('1 / 1');
     expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
-    await page.locator(`#session-list button[data-session-id="${sourceId}"]`).click(); await expect(page.locator('#find-count')).toHaveText('无匹配');
-    await page.locator(`#session-list button[data-session-id="${copyId}"]`).click(); await expect(page.locator('#find-count')).toHaveText('1 / 1');
+    await switchWorkspaceDocument(page,sourceId); await expect(page.locator('#find-count')).toHaveText('无匹配');
+    await switchWorkspaceDocument(page,copyId); await expect(page.locator('#find-count')).toHaveText('1 / 1');
     await page.locator('#find-query').fill('Alpha'); await expect(page.locator('#find-count')).toHaveText('1 / 3');
     await captureTestWindow(app, info.outputPath('find-light.png'));
     await clickWorkspaceControl(page,'show-reading-settings'); await page.locator('#reading-theme-dark').click(); await page.locator('#close-reading-settings').click();
@@ -2152,8 +2151,8 @@ test('individual document close cancels safely, keeps recoverable writing and re
   await usingDemo(async ({ app, page, root, snapshot, select, settled }) => {
     const file = path.join(root, 'close-original.md'), bytes = Buffer.from('# Original\n\nFirst paragraph.\n\nSecond paragraph.\n');
     await fs.writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
-    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); dialog.showMessageBox = async () => ({ response: 0 }); }, file);
-    await page.locator('#open-file').click();
+    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); dialog.showMessageBox = async () => ({ response: 2 }); }, file);
+    await clickWorkspaceControl(page,'open-file');
     const original = (await page.evaluate(() => window.documentDemo.list())).sessions[0].sessionId;
     await page.locator('#edit-copy').click();
     const draft = (await page.evaluate(() => window.documentDemo.list())).sessions.find(s => s.sessionId !== original).sessionId;
@@ -2180,7 +2179,7 @@ test('individual document close cancels safely, keeps recoverable writing and re
     await expect(page.locator('#find-query')).toHaveValue(''); await expect(page.locator('#outline-list')).toBeEmpty();
     await expect(page.locator('#empty-state')).toBeVisible(); await expect(page.locator('#session-count')).toHaveText('0');
     await expect(page.locator('#close-current-document')).toBeHidden(); await expect(page.locator('#editor')).toBeHidden();
-    await page.locator('#show-drafts').click(); await page.locator('#refresh-drafts').click();
+    await clickWorkspaceControl(page,'show-drafts'); await page.locator('#refresh-drafts').click();
     await page.getByRole('button', { name: '恢复副本', exact: true }).click();
     await expect(page.locator('#editor')).toBeVisible();
     const recovered = (await page.evaluate(() => window.documentDemo.list())).sessions[0].sessionId;
@@ -2204,7 +2203,7 @@ test('individual document close refuses a replaced backup directory and retains 
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
       dialog.showMessageBox = async () => ({ response: 1 });
     }, file);
-    await page.locator('#open-file').click(); await page.locator('#edit-copy').click();
+    await clickWorkspaceControl(page,'open-file'); await page.locator('#edit-copy').click();
     const id = await page.locator('#documents').inputValue();
     await select('#editor p:first-child', 0); await page.keyboard.type('Edited '); await settled();
     await expect(page.locator('#backup-summary')).toHaveText('已备份');
@@ -2427,7 +2426,7 @@ test('writing boundaries V1 splits joins and exits lists with exact export reope
     await page.keyboard.type('After list.');const finished=exited.replace('- End.\r\n\r\n','- End.\r\n\r\nAfter list.');await expect.poll(source).toBe(finished);
     await selectDocument(page,originalId);expect((await snapshot(originalId)).snapshot.source).toBe(before);
     await selectDocument(page,id);await page.keyboard.press('Escape');
-    await page.locator('#new-temporary').click();const blankId=await page.locator('#documents').inputValue();
+    await clickWorkspaceControl(page,'new-temporary');const blankId=await page.locator('#documents').inputValue();
     await page.locator('#editor p').click();await (await workspaceControl(page,'format-block')).selectOption('bullet-list');
     await expect.poll(async()=>(await snapshot(blankId)).snapshot.source).toBe('- ');
     await page.locator('#editor li p').click();await page.keyboard.press('Enter');
@@ -2861,7 +2860,7 @@ test('common authoring closeout mixed document export restart recovery and conti
   await captureTestWindow(app,info.outputPath('mixed-document.png'));
  },info,null,true,true,false,null,{root:draftRoot});
  await usingDemo(async({app,page,snapshot})=>{
-  await page.locator('#show-drafts').click();await page.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+  await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
   const id=await page.locator('#documents').inputValue(),restored=(await snapshot(id)).snapshot;expect(restored.source).toBe(expected);expect(restored.canUndo).toBe(false);expect(restored.confirmedCopy ?? null).toBeNull();
   await page.locator('#editor .tiptap > p').last().click();await page.keyboard.press('End');await page.keyboard.insertText(' Continued.');await expect.poll(async()=>(await snapshot(id)).snapshot.source).toBe(expected+' Continued.');
   await page.keyboard.press('Meta+z');await expect.poll(async()=>(await snapshot(id)).snapshot.source).toBe(expected);expect(await fs.readFile(receipt.filePath)).toEqual(bytes);

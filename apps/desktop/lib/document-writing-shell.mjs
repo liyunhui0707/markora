@@ -9,24 +9,6 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     const { loading, state: s } = context();
     return loading || s?.pending > 0 || s?.historyPending || s?.composing || s?.compositionInvalid;
   };
-  const media = globalThis.matchMedia?.('(max-width: 760px)');
-  function sidebar(open) {
-    byId('writing-app').dataset.sidebar = open ? 'open' : 'closed';
-    byId('toggle-session-sidebar').setAttribute('aria-expanded', String(open));
-    byId('sidebar-scrim').hidden = !open || !media?.matches;
-    byId('document-sidebar').inert = !open;
-  }
-  for (const id of ['toggle-session-sidebar', 'close-session-sidebar', 'sidebar-scrim']) {
-    byId(id).onpointerdown = event => { if (blocked()) event.preventDefault(); };
-    byId(id).onclick = () => {
-      if (!enabled || blocked()) return;
-      const open = id === 'toggle-session-sidebar' && byId('writing-app').dataset.sidebar !== 'open';
-      sidebar(open);
-      if (!open) byId('toggle-session-sidebar').focus();
-      else (byId('session-filter-label').hidden ? byId('new-temporary') : byId('session-filter')).focus();
-    };
-  }
-  byId('document-sidebar').addEventListener('pointerdown', event => { if (blocked()) event.preventDefault(); });
   byId('session-filter').oninput = () => syncNavigation();
   byId('empty-new').onclick = () => { if (enabled && !blocked()) byId('new-temporary').click(); };
   const panels = [['show-drafts', 'draft-dialog'], ['show-details', 'document-details-dialog']];
@@ -36,6 +18,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     button.onclick = () => {
       if (!enabled || blocked() || button.disabled) return;
       byId('document-info').open = false;
+      actions.open = false;
       dialog.showModal(); button.setAttribute('aria-expanded', 'true');
       if (buttonId === 'show-drafts') void refreshDrafts();
     };
@@ -48,7 +31,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     };
     byId('close-' + dialogId).onclick = close;
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-    dialog.addEventListener('close', () => button.setAttribute('aria-expanded', 'false'));
+    dialog.addEventListener('close', () => { button.setAttribute('aria-expanded', 'false'); if (!actions.open && !doc.querySelector('dialog[open]')) byId('file-actions-toggle').focus(); });
   }
   const confirmation = byId('copy-confirm-dialog');
   confirmation.addEventListener('cancel', event => {
@@ -81,7 +64,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     reading?.close(); sourceView?.close();
     for (const [, id] of panels) if (byId(id).open) byId(id).close();
     byId('document-info').open = false;
-    if (media?.matches) sidebar(false);
+    actions.open = false;
   }
   function navigate(id) {
     const run=()=>{
@@ -112,7 +95,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
       if (label.textContent !== option.textContent) label.textContent = option.textContent;
       const current = String(id === confirmed?.sessionId);
       if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
-      button.disabled = !!((c.run?(c.loading||(c.state?.locked&&!canNavigatePaused(c.state))||c.state?.compositionInvalid||c.state?.historyPending):blocked()) || select.disabled || c.unavailable?.(id));
+      button.disabled = !!((c.run?(c.loading||(c.state?.locked&&!canNavigatePaused(c.state))||c.state?.composing||c.state?.compositionInvalid||c.state?.historyPending):blocked()) || select.disabled || c.unavailable?.(id));
       const detailText = c.unavailable?.(id) ? '会话已不可用' : c.pendingSession === id ? '正在切换…'
         : m?.detail || (m?.temporary ? '独立草稿' : m?.readOnly ? '原文只读' : '已打开文档');
       if (detail.textContent !== detailText) detail.textContent = detailText;
@@ -139,7 +122,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('show-drafts').disabled = !!blocked() || byId('draft-recovery-panel').hidden;
     byId('show-details').disabled = !!blocked() || !s;
     byId('empty-new').disabled = !!blocked() || byId('new-temporary').disabled;
-    for (const id of ['toggle-session-sidebar', 'close-session-sidebar', 'session-filter', 'sidebar-scrim']) byId(id).disabled = !!(context().loading||s?.historyPending||s?.compositionInvalid||s?.composing);
+    byId('session-filter').disabled = !!(context().loading||s?.historyPending||s?.compositionInvalid||s?.composing);
     // A confirmed snapshot can be presented many times while later keys are in flight.
     let count = characterCounts.get(current);
     if (current && count === undefined) {
@@ -167,9 +150,9 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
   return { sync, closePanels, configure() {
     enabled = true;
     byId('writing-app').hidden = false;
-    byId('sidebar-actions').append(byId('new-temporary'), byId('open-file'));
-    byId('sidebar-bottom').append(byId('show-drafts'));
-    byId('header-start').append(byId('document-info'));
+    byId('titlebar-actions').append(byId('new-temporary'), byId('open-file'));
+    byId('file-actions-content').prepend(byId('show-drafts'));
+    byId('header-start').append(byId('document-info'), byId('titlebar-actions'));
     byId('header-end').prepend(byId('writing-actions'));
     byId('writing-actions').append(byId('file-actions'));
     byId('writing-app').prepend(byId('document-header'));
@@ -178,7 +161,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('reading-mode').hidden = true;
     byId('writing-toolbar').prepend(byId('format-toolbar'));
     byId('copy-feedback').append(byId('copy-summary-compact'),byId('confirmed-copy-actions'));
-    byId('document-scroll').append(byId('native-open-panel'), byId('original-save-status'), byId('copy-feedback'), byId('copy-operation-alert'), byId('viewer-status'), byId('input-alerts'), byId('empty-state'), byId('editor'));
+    byId('document-scroll').append(byId('startup-recovery'), byId('native-open-panel'), byId('original-save-status'), byId('copy-feedback'), byId('copy-operation-alert'), byId('viewer-status'), byId('input-alerts'), byId('empty-state'), byId('editor'));
     byId('writing-footer').prepend(byId('writing-status'));
     byId('document-switcher').append(byId('documents'));
     byId('draft-dialog-content').append(byId('draft-recovery-panel'));
@@ -188,8 +171,6 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('document-details-content').append(byId('linked-file-card'),byId('original-save-receipt'),byId('test-copy-panel'));
     confirmation.append(byId('test-copy-confirmation'));
     for (const id of ['composition-status', 'composition-warning', 'composition-copy-panel', 'input-pressure-panel', 'recovery-panel']) byId('input-alerts').append(byId(id));
-    sidebar(!media?.matches);
-    media?.addEventListener('change', () => sidebar(!media.matches));
     reading?.configure(); sourceView?.configure(); sync();
   } };
 }

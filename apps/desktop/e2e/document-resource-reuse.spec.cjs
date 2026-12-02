@@ -17,7 +17,7 @@ test('fixed draft reuse: repeated restore and close retain one record and releas
   await clickWorkspaceControl(p,'close-current-document');await expect(p.locator('#edit-copy')).toBeVisible();await clickWorkspaceControl(p,'close-current-document');await expect(p.locator('#empty-new')).toBeVisible();
   const drafts=await p.evaluate(async()=>window.documentDemo.listDrafts());expect(drafts.drafts).toHaveLength(1);const id=drafts.drafts[0].id;
   for(let cycle=0;cycle<8;cycle++){
-   await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source).toBe(source);
+   await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source).toBe(source);
    const current=await snap();expect(current.originalSave).toBeNull();expect(current.linkedFile).toBeNull();
    await clickWorkspaceControl(p,'show-source');await expect(p.locator('#source-editor .cm-content')).toBeVisible();await p.keyboard.press('Escape');
    await expect.poll(async()=>{const s=await snap();return s?.draftBackup?.state==='backed-up'&&s.draftBackup.revision===s.revision;}).toBe(true);

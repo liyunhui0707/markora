@@ -8,7 +8,7 @@ export function createCloseView({ api, byId, context, busy, rerender, closed, re
       || s.pending || s.composing || s.compositionInvalid || s.historyPending || s.locked
       || s.recoveryRecords.length || s.source !== s.confirmed.source;
   }
-  function sync() { button.hidden = !enabled || !context().controller; button.disabled = !!blocked();if(run&&context().controller){const c=context(),s=c.controller.state();button.disabled=!!(inFlight||c.loading||c.invalid||s.locked||s.historyPending||s.compositionInvalid||s.recoveryRecords.length);} }
+  function sync() { button.hidden = !enabled || !context().controller; button.disabled = !!blocked();if(run&&context().controller){const c=context(),s=c.controller.state();button.disabled=!!(inFlight||c.loading||c.invalid||c.nativeComposing||s.composing||s.locked||s.historyPending||s.compositionInvalid||s.recoveryRecords.length);} }
   async function close() {
     if (blocked() || button.ownerDocument.querySelector('dialog[open]')) return false;
     const c = context(), expected = c.controller.state().confirmed;

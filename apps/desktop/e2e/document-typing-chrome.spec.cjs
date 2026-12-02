@@ -49,7 +49,7 @@ for(const chapters of [0,700]) test(`typing chrome stays steady with ${chapters}
       function sample(){
         samples++;
         const height=id('writing-toolbar').getBoundingClientRect().height;
-        const v=[getComputedStyle(id('show-drafts')).opacity,getComputedStyle(id('show-recents')).opacity,
+        const v=[getComputedStyle(id('new-temporary')).opacity,getComputedStyle(id('open-file')).opacity,
           height,height ? getComputedStyle(id('insert-table')).opacity : 'hidden'].join('/');
         if(v!==frames.at(-1))frames.push(v);
         frame=requestAnimationFrame(sample);
@@ -68,7 +68,7 @@ for(const chapters of [0,700]) test(`typing chrome stays steady with ${chapters}
     await expect(target).toContainText(input);
     expect(evidence.rewrites,'unchanged session names and details').toBe(0);
     expect(evidence.samples,'native window sampled across frames').toBeGreaterThan(2);
-    expect(evidence.frames,'visible sidebar actions and collapsed-caret toolbar').toHaveLength(1);
+    expect(evidence.frames,'visible title bar actions and collapsed-caret toolbar').toHaveLength(1);
     expect(evidence.labels).toContain('正在编辑|');
     expect(evidence.labels.length,'routine typing status changes').toBeLessThanOrEqual(2);
     await expect(page.locator('#backup-summary')).toContainText('已备份');

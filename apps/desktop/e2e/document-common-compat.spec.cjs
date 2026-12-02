@@ -51,7 +51,7 @@ test('common Markdown compatibility: combined marks, soft lines, continuation, r
   await createMarkdownCopy(page);await expect.poll(async()=>(await snap())?.confirmedCopy?.filePath).toBe(target);
   expect(await fs.readFile(target,'utf8')).toBe('\ufeff'+expected);await page.locator('#open-confirmed-copy').click();await expect.poll(async()=>(await snap())?.readOnly).toBe(true);await check();
   const id=await page.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,saved.label);
-  await stop();await launch();await page.locator('#show-drafts').click();await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await check();
+  await stop();await launch();await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await check();
   expect(await fs.readFile(original,'utf8')).toBe('\ufeff'+source);expect(faults).toEqual([]);expect(network).toEqual([]);await stop();
   await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed:true,exits,faults,network,exactHistory:true,exactBOMAndLineEndings:true,restartExact:true,nativeIME:'NOT VERIFIED'},null,2));
  }catch(error){if(page)await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({root,expected,actual:await snap(),faults,status:await page.locator('#viewer-status').textContent()},null,2));throw error;

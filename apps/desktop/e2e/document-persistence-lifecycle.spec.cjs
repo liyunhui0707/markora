@@ -24,7 +24,7 @@ test('persistence lifecycle: full workspace offload, automatic backup retry, ind
   await app.evaluate(({dialog,BrowserWindow,shell})=>{dialog.showMessageBox=async()=>({response:1});dialog.showMessageBoxSync=()=>1;global.revealed=[];shell.showItemInFolder=file=>global.revealed.push(file);BrowserWindow.getAllWindows()[0].setContentSize(1280,850);});
   await p.locator('#empty-new').click();await p.locator('#editor .tiptap p').first().click();await p.keyboard.type('Live writing');
   await expect.poll(async()=>(await snap())?.draftBackup?.code).toBe('draft-record-capacity');
-  await p.locator('#show-drafts').click();await expect(p.locator('#draft-recovery-status')).toContainText('128 / 128');await p.locator('#draft-archive-panel').evaluate(el=>el.open=true);
+  await clickWorkspaceControl(p,'show-drafts');await expect(p.locator('#draft-recovery-status')).toContainText('128 / 128');await p.locator('#draft-archive-panel').evaluate(el=>el.open=true);
   await p.locator(`[data-draft-id="${first}"]`).getByRole('button',{name:'移入恢复归档',exact:true}).click();await p.locator('#confirm-draft-management').click();
   await expect(p.locator('#draft-operation-status')).toContainText('工作区名额已释放');await expect.poll(async()=>(await snap())?.draftBackup?.state).toBe('backed-up');
   const catalog=await p.evaluate(()=>window.documentDemo.listDrafts());const archived=catalog.archived.find(r=>r.offloaded);expect(archived).toBeTruthy();
@@ -32,7 +32,7 @@ test('persistence lifecycle: full workspace offload, automatic backup retry, ind
   await p.locator(`[data-draft-id="${archived.id}"]`).getByRole('button',{name:'恢复为新草稿',exact:true}).click();await p.locator('#confirm-draft-management').click();
   const fresh=await p.evaluate(()=>window.documentDemo.listDrafts());const restored=fresh.drafts.find(r=>r.label==='闲置草稿 0');expect(restored).toBeTruthy();restoredId=restored.id;expect(restoredId).not.toBe(first);
   await p.locator(`[data-draft-id="${restoredId}"]`).getByRole('button',{name:'恢复副本',exact:true}).click();await expect.poll(async()=>(await snap())?.source).toBe('归档正文 0');expect((await snap()).originalSave).toBeNull();expect((await snap()).linkedFile).toBeNull();
-  await p.locator('#show-drafts').click();await expect(p.locator(`[data-draft-id="${restoredId}"]`).getByRole('button',{name:'移入恢复归档',exact:true})).toBeDisabled();
+  await clickWorkspaceControl(p,'show-drafts');await expect(p.locator(`[data-draft-id="${restoredId}"]`).getByRole('button',{name:'移入恢复归档',exact:true})).toBeDisabled();
   const old=p.locator(`[data-record-id="${oldId}"]`);
   await old.getByRole('button',{name:'归档旧版本',exact:true}).click();await old.getByRole('button',{name:'确认归档旧版本',exact:true}).click();await expect(p.locator('#save-version-list')).toContainText('已归档，保存名额已释放');
   expect(fs.existsSync(path.join(versions+'-archive',oldId,'previous.md'))).toBe(true);
@@ -41,7 +41,7 @@ test('persistence lifecycle: full workspace offload, automatic backup retry, ind
   // Keep Draft must refuse until an inactive synthetic record is offloaded.
   await expect.poll(async()=>(await snap())?.draftBackup?.code).toBe('draft-record-capacity');
   await clickWorkspaceControl(p,'close-current-document');await expect(p.locator('#viewer-status')).toContainText('本地草稿尚未通过完整性验证');expect((await snap()).source).toBe('归档正文 0');
-  await p.locator('#show-drafts').click();await p.locator('#draft-archive-panel').evaluate(el=>el.open=true);
+  await clickWorkspaceControl(p,'show-drafts');await p.locator('#draft-archive-panel').evaluate(el=>el.open=true);
   await p.locator(`[data-draft-id="${second}"]`).getByRole('button',{name:'移入恢复归档',exact:true}).click();await p.locator('#confirm-draft-management').click();
   await expect.poll(async()=>{const s=await snap();return s.draftBackup?.state==='backed-up'&&s.draftBackup.revision===s.revision;}).toBe(true);await p.locator('#close-draft-dialog').click();
   expect(faults).toEqual([]);expect(requests).toEqual([]);passed=true;

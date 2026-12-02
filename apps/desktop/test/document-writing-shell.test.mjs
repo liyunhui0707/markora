@@ -58,7 +58,7 @@ function sessionFixture() {
   const row = id => byId('session-list').children.find(n => n.dataset.sessionId === id);
   return { ...f, row };
 }
-test('sidebar uses real session IDs and text labels, highlights only the confirmed identity', async () => {
+test('titlebar switcher uses real session IDs and text labels, highlights only the confirmed identity', async () => {
   const { c, byId, shell, row } = sessionFixture(); let calls = 0, finish;
   const original = c.state.confirmed;
   byId('documents').onchange = () => {
@@ -77,7 +77,7 @@ test('sidebar uses real session IDs and text labels, highlights only the confirm
   row('draft').onclick(); assert.equal(row('draft').attrs['aria-current'], 'true');
   assert.equal(row('draft').children[1].textContent, '独立草稿');
 });
-test('sidebar guards pending/composition states and ignores revoked or removed sessions', () => {
+test('titlebar switcher guards pending/composition states and ignores revoked or removed sessions', () => {
   const { c, byId, shell, row } = sessionFixture(); let calls = 0;
   byId('documents').onchange = () => { ++calls; };
   for (const field of ['composing', 'compositionInvalid', 'pending', 'historyPending']) {

@@ -59,7 +59,8 @@ export function createTestCopyView({ api, byId, context, busy, rerender, focus }
     byId('export-copy').hidden=!persistent;byId('export-copy').disabled=!!reason&&!transient;
     byId('test-copy-reason').textContent = confirmation ? '请确认内容后选择位置，或取消返回编辑。' : reason ? `暂不能另存文件（${reason}），当前内容仍保留。` : '';
     byId('test-copy-confirmation').hidden = !confirmation || confirmation.persistent || confirmation.sessionId !== c.selected;
-    const receipt = receipts.get(c.selected) || s.confirmed.copyState;
+    const latest = receipts.get(c.selected) || s.confirmed.copyState;
+    const receipt = latest?.code === 'create-cancelled' && latest.created === false ? null : latest;
     const confirmed = receipt?.ok === true && receipt.state === 'created-confirmed';
     // Display history only: never use an earlier success to clear the latest refusal/unknown state.
     if (confirmed) confirmedReceipts.set(c.selected, { ...receipt });
@@ -126,7 +127,7 @@ export function createTestCopyView({ api, byId, context, busy, rerender, focus }
         unknown.add(q.sessionId);
         receipts.set(q.sessionId, { ...r?.copy, ok: false, code: r?.code || 'copy-outcome-unknown', state: 'create-outcome-unknown', created: null });
       } else {
-        receipts.set(q.sessionId, r.ok ? r.copy : { ...r.copy, ok: false, code: r.code || r.copy?.code });
+        if (r.code !== 'create-cancelled' || r.copy?.created !== false) receipts.set(q.sessionId, r.ok ? r.copy : { ...r.copy, ok: false, code: r.code || r.copy?.code });
         q.controller.refresh(r); // Same source/revision; main alone owns save binding and baseline.
         return r.ok===true;
       }

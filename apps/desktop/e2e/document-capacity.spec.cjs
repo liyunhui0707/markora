@@ -102,14 +102,14 @@ test('capacity workflow: long mixed source, sixteen rasters, history, save back,
     expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+applied));
     const saved=await snap(p);expect(await fs.readFile(path.join(root,'versions',saved.originalSave.receipt.recordId,'baseline.md'))).toEqual(bytes);
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},target);
-    await p.locator('#open-file').click();await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
+    await clickWorkspaceControl(p,'open-file');await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
     await expect(images(p)).toHaveCount(16);expect((await snap(p)).source).toBe(applied);
     await p.locator('#edit-copy').click();await appendOpening(p,' 后续未导出');
     const laterSource=applied.replace('Opening paragraph. 中文 [draft]','Opening paragraph. 中文 [draft] 后续未导出');
     await expect.poll(async()=>(await snap(p)).source).toBe(laterSource);await backup(p);
     const later=await snap(p),draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,later.label);
     expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+applied));expect(await fs.readFile(original)).toEqual(originalBytes);expect(await fs.readFile(picture)).toEqual(png);
-    await stop();p=await launch();await p.locator('#show-drafts').click();
+    await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');
     await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
     await expect(images(p)).toHaveCount(16);await expect.poll(()=>images(p).first().evaluate(n=>n.naturalWidth)).toBe(768);
     const recovered=await snap(p);expect(recovered.source).toBe(laterSource);expect(recovered.confirmedCopy??null).toBeNull();expect(recovered.canUndo).toBe(false);

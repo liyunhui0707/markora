@@ -4,9 +4,9 @@
 使用源码模式处理完整 Markdown，在已关联的可写文件中自动保存正文，并保留本地草稿和保存版本。
 不需要账号、Vault 或托管服务。
 
-[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.89.0/Markora-0.89.0-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
+[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.90.0/Markora-0.90.0-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
 
-**Markora 0.89.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
+**Markora 0.90.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
 [GitHub Releases](https://github.com/liyunhui0707/markora/releases) 为准。
 当前支持 Apple Silicon / arm64。本轮构建采用 ad-hoc 签名，未进行 Developer ID 签名和公证。
 
@@ -15,7 +15,7 @@
 在「 → 关于本机」查看芯片，Apple M 系列可使用本版。下载 ZIP，双击解压，将 Markora 拖入「应用程序」，然后双击打开。首次打开的系统提示可参照 [Apple 官方截图](https://support.apple.com/zh-cn/102445)。
 安装与更新步骤见[安装、更新与回退](docs/install.md)。
 
-1. 点侧栏的「＋」选择新 Markdown 的位置和文件名，或点文件夹图标选择 `.md` 文件。Finder 的「打开方式」也支持 Markora。
+1. 打开 Markora，点「新建 Markdown」选择文件名和位置，或点「打开 Markdown」选择 `.md` 文件。Finder 的「打开方式」也支持 Markora。
 2. 普通文件直接进入独立的编辑缓冲区。正文输入确认后约一秒自动写回，连续输入时约每五秒提交一次。文件菜单也可新建临时草稿。
    只读检查视图和无法建立安全保存绑定的文件仍保持只读，可创建编辑副本。
 3. 关联的普通本地文件会自动保存，也可以按 `⌘S` 立即保存。新建 Markdown 时先选名称和位置。
@@ -47,9 +47,9 @@
 | 阅读与键盘 | 明暗主题、阅读设置、工具栏键盘导航、命名控件和焦点提示 |
 | 源码 | 草稿可编辑完整 Markdown，有独立撤销/重做；应用后进入正文历史与草稿备份 |
 
-开发中的版本在侧栏名称下显示版本号和构建类型。本机打包默认标为「本机测试版」。制作正式发布包时向 `tools/package-document.cjs` 传入 `--release-build`。
+开发中的版本在标题栏显示版本号和构建类型。本机打包默认标为「本机测试版」。制作正式发布包时向 `tools/package-document.cjs` 传入 `--release-build`。
 
-标题栏的「⋯」可打开源码、文档详情、查找和阅读设置。选中文字会显示格式工具；只有光标时，可从「⋯ → 正文格式」或按 Option+F10 打开。侧栏的加号新建文档，文件夹按钮打开文件。
+标题栏的「⋯」可打开源码、文档详情、查找和阅读设置。选中文字会显示格式工具；只有光标时，可从「⋯ → 正文格式」或按 Option+F10 打开。标题栏加号新建文档，文件夹按钮打开文件。点击当前文件名可以筛选、切换已打开的文档。「文件 → 最近文档」可重开文件，「⋯ → 恢复草稿」可找回本地草稿。
 
 在普通段落开头输入 `#` 后按空格可创建一级标题；也可使用工具栏选择标题。
 支持的列表/引用内，Enter 创建下一项/段，Backspace 合并；引用或代码块可用 `⌘Enter`

@@ -70,8 +70,8 @@ const accessibility = createAccessibilityView({byId,context:()=>({editor,state:c
 const writingShell = createWritingShell({ byId, reading: readingView, sourceView, context: () => ({ state: controller?.state(), loading, selected, pendingSession, unavailable: id => lifecycles.has(id),run:(label,action)=>fileIntent.run(label,action,{navigation:true}) }), refreshDrafts: () => draftView.refresh() });
 const findView = createFindView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading, invalid: activeInvalid() }) });
 let typingTimer = null;
-const draftView = createDraftView({ api, byId, context: () => ({ typing: typingTimer !== null, hasSession:id=>[...byId('documents').options].some(o=>o.value===id), state: controller?.state(), loading, invalid: activeInvalid() }), restore: id => openDocument(true, false, id) });
-const recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading, invalid: activeInvalid() }), open: id => openDocument(false, false, null, null, id), restore: id => openDocument(true, false, id) });
+const draftView = createDraftView({ api, byId, restore: id => openDocument(true, false, id), context: () => ({ typing: typingTimer !== null, hasSession:id=>[...byId('documents').options].some(o=>o.value===id), state: controller?.state(), loading, invalid: activeInvalid() }) });
+const recentView = createRecentView({ api, byId, context: () => ({ state: controller?.state(), loading, invalid: activeInvalid() }), open: id => openDocument(false, false, null, null, id) });
 const nameView = createNameView({ api, byId,
   context: () => ({ controller, editor, state: controller?.state(), loading, invalid: activeInvalid(), nativeComposing: editor?.view.composing }),
   busy: value => { loading = value; }, rerender: () => { if (controller) render(controller.state()); },
@@ -225,7 +225,7 @@ function render(s) {
     byId('readonly-badge').title = temporary ? '本地备份与另存文件是不同状态，请查看旁边的备份提示。' : '原文只读；编辑副本可通过保存按钮写回支持的本地文件。';
     byId('document-info-note').textContent = temporary ? (current.originalSave?.available ? (current.automaticSave?'正文自动保存。磁盘变化时自动核对；发生冲突可在详情中比较版本。':'已关联文件。点击保存写回文件。') : current.persistentCopyEnabled ? persistentCopyNote(current.copyState) : current.copyEnabled ? 'Limited writing. Test copies are disposable; this document remains Not saved.' : 'Limited paragraph writing. No save or export is available.') : '原文件只读。暂不支持的 Markdown 格式按原文显示。';
     byId('temporary-notice').hidden = !temporary;
-    byId('documents').hidden = byId('documents').options.length < 2;
+    byId('documents').hidden = true;
     document.title = fileWindowTitle(current);
     if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus('');
     else if (navigationError || activeInvalid() || s.locked) viewerStatus('Editing unavailable: ' + (navigationError || lifecycleCode(selected) || s.code) + '. Retained input copies remain in this window.', true);
@@ -263,7 +263,7 @@ function presentEdit(s) {
   if (!routineInput(s)) endTyping();
   else if (s.pending) {
     if (typingTimer === null) {
-      for (const button of document.querySelectorAll(':is(#document-sidebar, #writing-toolbar) button:enabled')) {
+      for (const button of document.querySelectorAll(':is(#document-header, #writing-toolbar) button:enabled')) {
         button.setAttribute('data-typing-enabled', '');
       }
       document.body.setAttribute('data-typing','');
@@ -338,11 +338,19 @@ function finishCompositionForPointer(view, event) {
   view.dom.blur();
   return false; // Keep the normal pointer selection/focus behavior.
 }
-function install(snapshot, selection = { from: 1, to: 1 }) {
+const readingPositions = new Map();
+function install(snapshot, selection) {
   endTyping();
   presentation.clear();
   if (lifecycles.has(snapshot.sessionId)) throw Error('Blocked session');
   projectSource(snapshot.source); // Validate before changing the active identity.
+  if (readOnlyWindow && editor && selected && selected !== snapshot.sessionId) {
+    const {from, to} = editor.state.selection;
+    readingPositions.set(selected, {revision:controller.state().confirmed.revision, from, to, top:byId('document-scroll').scrollTop});
+  }
+  const position = readingPositions.get(snapshot.sessionId);
+  const resume = !selection && position?.revision === snapshot.revision ? position : null;
+  selection ??= resume || {from:1, to:1};
   controller?.dispose(); selected = snapshot.sessionId;
   compositionView = null; copyPanelOpen = false; copyMessage = ''; ++copyEpoch;
   controller = createEditController(snapshot, {
@@ -429,6 +437,7 @@ function install(snapshot, selection = { from: 1, to: 1 }) {
       onUpdate: ({ transaction }) => { if (!resetting) controller.accept(transaction); } });
   } else resetSource(snapshot.source, selection);
   render(controller.state());
+  if (resume) byId('document-scroll').scrollTop = resume.top;
 }
 async function load() {
   const id = byId('documents').value, s = controller?.state();
@@ -507,7 +516,7 @@ async function finishDocumentClose(id) {
   // caches; preload/main lifecycle fences and persisted recovery records remain.
   const copyId=controller?.state().confirmed.confirmedCopy?.copyId;
   draftView.release(id);testCopyView.release(id);originalSaveView.release(id);linkedFileView.release(id);comparisonView.release(id);copyActionsView.release(copyId);
-  options[index]?.remove(); drafts.delete(id);
+  options[index]?.remove(); drafts.delete(id); readingPositions.delete(id);
   controller?.dispose(); controller = null; selected = null;
   editor?.destroy(); editor = null; byId('editor').replaceChildren();
   findView.reset(); writingShell.closePanels();
@@ -518,6 +527,7 @@ async function finishDocumentClose(id) {
     'composition-status', 'composition-copy-panel', 'input-pressure-panel', 'recovery-panel']) byId(name).hidden = true;
   for (const name of ['source', 'recovery', 'viewer-status', 'test-copy-result', 'test-copy-summary', 'test-copy-operation',
     'linked-file-path','linked-file-status','linked-file-checked','original-save-receipt', 'draft-backup-status', 'copy-action-status', 'input-pressure-source', 'save-version-list']) byId(name).textContent = '';
+  viewerStatus('');
   document.body.dataset.documentState = 'empty'; document.title = 'Markora'; byId('empty-state').hidden = false;
   for (const name of ['open-file', 'empty-open', 'new-temporary', 'documents']) byId(name).disabled = false;
   loading = false; inputPressure.sync(); nameView.sync(); formatView.sync();tableView.sync(); linkView.sync();imageView.sync(); findView.sync(); copyActionsView.render(); writingShell.sync(); recentView.sync();
@@ -553,21 +563,21 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
   loading = true; const epoch = ++switchEpoch;
   for (const id of ['open-file', 'empty-open', 'new-temporary']) byId(id).disabled = true;
   if (controller) render(controller.state()); else writingShell.sync(); recentView.sync();
-  viewerStatus(editingCopy ? '正在创建独立编辑副本…' : temporary ? '正在新建草稿…' : '正在打开…');
   let candidate = null, reused = false;
   try {
     const r = await (comparedRequest ? api.editComparedFile({sessionId:comparedRequest.sessionId,expectedRevision:comparedRequest.expectedRevision,comparisonToken:comparedRequest.comparisonToken}) : linkedRequest ? api.openLinkedFile(linkedRequest) : nativeRequestId ? api.openNativeFile(nativeRequestId) : recentId ? api.openRecent(recentId) : confirmedCopy ? api.openConfirmedCopy(confirmedCopy) : draftId ? api.restoreDraft(draftId) : editingCopy ? api.editCopy({ sessionId: original.sessionId, expectedRevision: original.revision, expectedSha256: original.editCopySha256 }) : temporary === 'file' ? api.newFile() : temporary ? api.newTemporary() : api.openFile());
     if (epoch !== switchEpoch) return;
     if ((confirmedCopy && lifecycles.has(confirmedCopy.sessionId)) || (linkedRequest && lifecycles.has(linkedRequest.sessionId)) || (comparedRequest&&lifecycles.has(comparedRequest.sessionId))) throw Error('Source session invalidated');
     if (!r.ok) {
-      const messages = { 'create-cancelled':'已取消新建。', 'EEXIST':'文件名已存在，请选择其他名称。', 'recent-file-unavailable': '最近文档已变化、被移动或无法验证，请通过「打开…」重新选择。', 'recents-unavailable': '最近列表暂不可用，请通过「打开…」选择文件。', 'confirmed-copy-unavailable': '文件已移动、被修改或无法验证，请通过「打开…」重新选择检查。', 'copy-action-unknown': '打开结果尚未确认，请勿重复操作；当前草稿与文件回执仍保留。', 'draft-already-open': '该草稿已在当前窗口打开。', 'draft-unreadable': '草稿无法验证，原记录已保留。', 'draft-read-failed': '草稿读取失败，原记录已保留。', 'draft-unavailable': '草稿已不可用。', 'open-cancelled': '已取消打开。', 'file-unavailable': '所选文件已不存在。',
+      if (['create-cancelled', 'open-cancelled'].includes(r.code)) return r;
+      const messages = { 'EEXIST':'文件名已存在，请选择其他名称。', 'recent-file-unavailable': '最近文档已变化、被移动或无法验证，请通过「打开…」重新选择。', 'recents-unavailable': '最近列表暂不可用，请通过「打开…」选择文件。', 'confirmed-copy-unavailable': '文件已移动、被修改或无法验证，请通过「打开…」重新选择检查。', 'copy-action-unknown': '打开结果尚未确认，请勿重复操作；当前草稿与文件回执仍保留。', 'draft-already-open': '该草稿已在当前窗口打开。', 'draft-unreadable': '草稿无法验证，原记录已保留。', 'draft-read-failed': '草稿读取失败，原记录已保留。', 'draft-unavailable': '草稿已不可用。', 'file-unavailable': '所选文件已不存在。',
         'read-failed': '无法读取所选文件。', 'unsupported-encoding': '目前仅支持 UTF-8 Markdown。',
         'unsupported-size': '文件超过 2 MiB 上限，无法打开。', 'parse-failed': '无法解析此文档。', 'unsupported-length': '正文超过 524,288 个 UTF-16 单元。',
         'unsupported-path': '请选择一个受支持的 .md 文件。', 'unsupported-file': '请选择普通文件，符号链接暂不支持。',
         'edit-copy-outcome-unknown': '副本创建结果未知，请勿重复创建；原文件仍为只读。',
         'temporary-create-failed': '无法创建独立编辑副本。', 'copy-session-invalidated': '原文会话已不可用。',
         'source-hash-mismatch': '无法验证已打开的内容。', 'stale-revision': '已打开的文档修订发生变化。',
-        'comparison-stale':'磁盘或当前写作已变化，请重新核对。', 'comparison-outcome-unknown':'核对操作结果尚未确认，请保留当前文档并检查侧栏。', 'external-change': '文件在读取期间发生变化。', 'session-limit': '当前窗口已达到八份文档上限。' };
+        'comparison-stale':'磁盘或当前写作已变化，请重新核对。', 'comparison-outcome-unknown':'核对操作结果尚未确认，请保留当前文档并查看已打开文档。', 'external-change': '文件在读取期间发生变化。', 'session-limit': '当前窗口已达到八份文档上限。' };
       viewerStatus((messages[r.code] || '无法打开所选文件。') + ' 当前文档未改变。', true);
       return r;
     }
@@ -586,13 +596,17 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
     navigationError = '';
     const option = document.createElement('option'); option.value = candidate.sessionId; option.textContent = candidate.label;
     if (![...byId('documents').options].some(o => o.value === candidate.sessionId)) byId('documents').append(option);
-    install(candidate);
+    if (!(reused && previous?.sessionId === candidate.sessionId && previous.revision === candidate.revision && previous.source === candidate.source)) install(candidate);
+    else controller.refresh(r);
     byId('document-info').hidden = false; writingShell.closePanels();
     byId('empty-state').hidden = true; document.body.dataset.documentState = 'open'; window.scrollTo(0, 0);
     if (!comparedRequest && !linkedRequest && !nativeRequestId && !editingCopy && previous?.readOnly && previous.sessionId !== candidate.sessionId) {
       try {
         const closed = await api.close({ sessionId: previous.sessionId, expectedRevision: previous.revision });
-        if (closed.ok) [...byId('documents').options].find(o => o.value === previous.sessionId)?.remove();
+        if (closed.ok) {
+          readingPositions.delete(previous.sessionId);
+          [...byId('documents').options].find(o => o.value === previous.sessionId)?.remove();
+        }
       }
       catch { /* Old authority cannot grant write access; main will revoke it on close. */ }
     }
@@ -655,6 +669,7 @@ api.onFileAction?.(action=>{
   if(action==='close'&&dismissPassivePanels(byId))return;
   if(['new','open','save-as','export'].includes(action))dismissPassivePanels(byId);
   if(document.querySelector('dialog[open]'))return;
+  if(action==='recents')byId('show-recents').click();
   if(action==='draft')void fileIntent.run('临时草稿',()=>openDocument(true),{navigation:true});
   if(action==='new')void byId('new-temporary').onclick();
   if(action==='open')void byId('open-file').onclick();
@@ -713,13 +728,19 @@ window.addEventListener('focus',queueFileCheck);
 api.onReady(data => {
   automaticFiles=data?.automaticFiles===true;
   if(automaticFiles){
-    byId('empty-new').textContent='新建 Markdown';
-    document.querySelector('.welcome-note').textContent='新建时选择保存位置。可写的本地文件会自动保存，点击文档名可在 Finder 中找到。';
+    byId('new-temporary').setAttribute('aria-label', '新建 Markdown');
+    byId('new-temporary').title = '新建 Markdown（⌘N）';
     setInterval(checkCurrentFile,5000);
   }
   readOnlyWindow = data?.readOnlyWindow === true;
   if (readOnlyWindow) draftView.configure(data);
   if (readOnlyWindow) {
+    const recovery = byId('startup-recovery');
+    recovery.hidden = data.interruptedDrafts !== true;
+    recovery.onclick = () => {
+      byId('show-drafts').click();
+      if (byId('draft-dialog').open) recovery.hidden = true;
+    };
     byId('brand-version').textContent = data.versionLabel;
     document.body.dataset.documentViewer = 'true'; document.body.dataset.documentState = 'empty';
     byId('document-header').hidden = false; byId('empty-state').hidden = false; byId('empty-open').disabled = false;

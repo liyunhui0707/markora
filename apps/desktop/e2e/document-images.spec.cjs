@@ -28,7 +28,7 @@ test('image references: panel, keyboard, history, exclusive export, reopen and r
   const edited=originalBytes.toString().slice(1).replace('![old]','![New diagram]');await check(edited);
   await p.keyboard.press('Meta+z');await check(originalBytes.toString().slice(1));await p.keyboard.press('Meta+Shift+z');await check(edited);
   await clickWorkspaceControl(p,'format-image');await p.locator('#image-remove').click();await expect(image(p)).toHaveCount(0);await p.keyboard.press('Meta+z');await check(edited);expect(await fs.readFile(original)).toEqual(originalBytes);
-  await p.locator('#new-temporary').click();await p.locator('#editor p').click();await clickWorkspaceControl(p,'format-image');
+  await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();await clickWorkspaceControl(p,'format-image');
   await p.locator('#image-label').fill('流程图😀');await p.locator('#image-href').fill('javascript:alert(1)');await p.locator('#image-apply').click();await expect(p.locator('#image-error')).not.toBeEmpty();await check('');
   await p.locator('#image-href').fill('assets/my diagram.png');await p.locator('#image-form').dispatchEvent('compositionstart');await expect(p.locator('#image-apply')).toBeDisabled();await p.locator('#image-form').dispatchEvent('compositionend');
   await p.locator('#image-apply').click();let body='![流程图😀](<assets/my diagram.png>)';await check(body);await expect(image(p)).toContainText('未加载预览');
@@ -47,7 +47,7 @@ test('image references: panel, keyboard, history, exclusive export, reopen and r
   await expect.poll(async()=>{const s=await current(p);return s.draftBackup?.state==='backed-up'&&s.draftBackup.revision===s.revision;}).toBe(true);
   const draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,exported.label);
   await p.locator('#open-confirmed-copy').click();await check(body);await expect(image(p)).toHaveCount(2);await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
-  await stop();p=await launch();await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+  await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
   await expect.poll(()=>p.locator('#source').textContent()).toBe(body);await expect(image(p)).toHaveCount(2);const recovered=await current(p);expect(recovered.canUndo).toBe(false);expect(recovered.confirmedCopy??null).toBeNull();
   await selectedImage(p);await clickWorkspaceControl(p,'format-image');await expect(p.locator('#image-href')).toHaveValue('assets/my diagram.png');await p.locator('#image-cancel').click();
   expect(await fs.readFile(original)).toEqual(originalBytes);expect(await fs.readFile(target)).toEqual(bytes);await stop();expect(faults).toEqual([]);expect(requests).toEqual([]);passed=true;

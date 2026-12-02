@@ -36,8 +36,8 @@ export function createFileComparisonView({api,byId,context,busy,rerender,open,fo
   const {c,s,blocked}=current();if(running||blocked||!captured)return;
   if(captured.sessionId!==c.selected||captured.expectedRevision!==s.confirmed.revision){captured=null;byId('comparison-status').textContent='当前写作已变化，请重新核对。';buttons();return;}
   const request=captured;captured=null;running=true;buttons();
-  try{const r=await open(request);if(r?.ok){running=false;close();focus();}else byId('comparison-status').textContent=r?.code==='comparison-stale'?'磁盘或当前写作在核对后再次变化，请重新核对。当前文档保留。':'未能打开磁盘新版，当前文档保留；请检查侧栏或重新核对。';}
-  catch{byId('comparison-status').textContent='打开结果未知，请保留当前文档并检查侧栏，不要重复操作。';}
+  try{const r=await open(request);if(r?.ok){running=false;close();focus();}else byId('comparison-status').textContent=r?.code==='comparison-stale'?'磁盘或当前写作在核对后再次变化，请重新核对。当前文档保留。':'未能打开磁盘新版，当前文档保留；请点击标题栏文件名核对已打开文档或重新核对。';}
+  catch{byId('comparison-status').textContent='打开结果未知，请保留当前文档并点击标题栏文件名核对已打开文档，不要重复操作。';}
   finally{running=false;buttons();}
  };
  return {render:buttons,release(id){if(captured?.sessionId===id){captured=null;byId('comparison-current').value='';byId('comparison-disk').value='';if(dialog.open)dialog.close();}}};

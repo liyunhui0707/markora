@@ -52,7 +52,13 @@ const request = async (operation, data = {}) => {
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
   const nativeOpening = operation === 'open-native-file';
   const recentOpening = operation === 'open-recent', recentClearing = operation === 'clear-recents', renaming = operation === 'rename-draft';
-  if (newFile || standardOpening || nativeOpening || recentOpening || recentClearing || renaming) {
+  const opening = newFile || standardOpening || nativeOpening || recentOpening;
+  // A background catalog/snapshot read can overlap a Finder event or open
+  // command. Wait before dispatch, then apply the same input and outcome guards.
+  if (opening && !composing && pending && pending === catalogPending + snapshotPending) {
+    if (!await awaitRequests()) return { ok:false, code:'document-busy' };
+  }
+  if (opening || recentClearing || renaming) {
     if (composing) return { ok: false, code: 'composition-active' };
     if (pending) return { ok: false, code: 'document-busy' };
     if (unknown.size) return { ok: false, code: 'ipc-outcome-unknown' };
@@ -245,7 +251,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   createPersistentCopy: data => request('create-persistent-copy', data),
   finishWindowClose:async()=>{if(composing||unknown.size||!await awaitRequests()||composing||pending||unknown.size)return {ok:false,code:'document-busy'};return ipcRenderer.invoke('document-demo:finish-window-close');},
   onWindowCloseRequest:handler=>ipcRenderer.on('document-demo:window-close-request',()=>handler()),
-  onFileAction:handler=>ipcRenderer.on('document-demo:file-action',(_event,action)=>{if(['new','draft','open','save','save-as','export','close','undo','redo'].includes(action))handler(action);}),
+  onFileAction:handler=>ipcRenderer.on('document-demo:file-action',(_event,action)=>{if(['new','draft','open','recents','save','save-as','export','close','undo','redo'].includes(action))handler(action);}),
   onSaveRequest: handler => ipcRenderer.on('document-demo:save-request', () => handler()),
   onOpenRequest: handler => ipcRenderer.on('document-demo:open-request', () => handler()),
   list: () => request('list'),

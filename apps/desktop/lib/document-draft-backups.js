@@ -1,6 +1,35 @@
 'use strict';
+// Advisory list of verified backups still held by editing sessions. It has no
+// document paths or content and never grants permission to restore or save.
+function createRecoveryIndex(store) {
+  const id = 'be07461d-36d8-48d5-b729-a911e84b9c12';
+  const saved = store.recover(id);
+  if ((!saved.ok && saved.code !== 'draft-unavailable') || saved.warning) throw Error('Recovery index unavailable');
+  const values = saved.ok ? JSON.parse(saved.bytes.toString('utf8')) : [];
+  if (!Array.isArray(values) || values.length > 64 || values.some(key => typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key))) throw Error('Invalid recovery index');
+  const ids = new Set(values);
+  let previous = saved, stopped = false;
+  function persist() {
+    if (stopped) return;
+    try {
+      const result = store.save({id, label:'Open recovery records', token:previous.token, fingerprint:previous.fingerprint ?? previous.identity,
+        revision:(previous.revision || 0) + 1, bytes:Buffer.from(JSON.stringify([...ids]))});
+      if (result.ok) previous = result;
+      else stopped = true;
+    } catch { stopped = true; }
+  }
+  function track(key, open) {
+    if (ids.has(key) === open) return;
+    if (open) ids.add(key); else ids.delete(key);
+    persist();
+  }
+  function beginSession() {
+    if (ids.size) { ids.clear(); persist(); }
+  }
+  return {track, previousIds:values, beginSession};
+}
 // Main-confirmed models only; no renderer body, path, save receipt or history input.
-function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [], fileStore = store) {
+function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [], fileStore = store, recoveryIndex = null) {
   const entries = new Map();
   function status(document) {
     const e = entries.get(document); if (!e) return null;
@@ -13,7 +42,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
     try {
       const result = e.store.save({ id: e.id, token: e.token, fingerprint: e.fingerprint, label: e.label, revision: document.revision, bytes: document.bytesForSave(), attachments: attachmentsFor(document) });
       e.result = result;
-      if (result.ok) { e.confirmed = result; e.token = result.token; e.fingerprint = result.fingerprint; }
+      if (result.ok) { e.confirmed = result; e.token = result.token; e.fingerprint = result.fingerprint; recoveryIndex?.track(e.id, document.dirty); }
       else e.stopped = result.state === 'draft-unverified' || ['draft-conflict', 'EEXIST'].includes(result.code);
     } catch { e.result = { state: 'backup-failed', code: 'draft-unavailable' }; }
     notify(document, status(document));
@@ -73,6 +102,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
   function settleSaved(document, label) {
     const entry = entries.get(document);
     if (!entry || entry.stopped || document.dirty) return;
+    recoveryIndex?.track(entry.id, false);
     if (entry.token) {
       if (!verifyForClose(document)) return;
       const row = entry.store.list().drafts.find(row => row.id === entry.id);
@@ -83,9 +113,14 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
     entries.get(document).sequence = entry.sequence + 1;
     notify(document, status(document));
   }
-  function release(document) { flush(document); entries.delete(document); }
+  function release(document, clean = false) {
+    flush(document);
+    const entry = entries.get(document);
+    if (clean && entry) recoveryIndex?.track(entry.id, false);
+    entries.delete(document);
+  }
   return { retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
     flushAll: () => { for (const doc of entries.keys()) flush(doc); },
     active: id => [...entries.values()].some(e => e.id === id) };
 }
-module.exports = { createDraftBackups };
+module.exports = { createDraftBackups, createRecoveryIndex };

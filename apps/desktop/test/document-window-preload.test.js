@@ -88,3 +88,25 @@ test('inline typing waits for a read, rechecks protection and sends at most once
   if(accepted)assert.deepEqual({...h.calls[1].data},{...command,operation:'format'});
  }
 });
+
+test('Finder opening waits for a background read and checks composition before dispatch', async () => {
+  for (const composing of [false, true]) {
+    const h = fixture();
+    const operations = [];
+    let finishRead;
+    h.ipc.invoke = (_channel, data) => {
+      operations.push(data.operation);
+      if (data.operation === 'list-recents') return new Promise(resolve => { finishRead = resolve; });
+      return Promise.resolve({ok:false, code:'file-unavailable', requestId:data.requestId});
+    };
+    const reading = h.api.listRecents();
+    const opening = h.api.openNativeFile('fixture-request');
+    assert.deepEqual(operations, ['list-recents']);
+    if (composing) h.dom.emit('compositionstart');
+    finishRead({ok:true, entries:[]});
+    await reading;
+    const result = await opening;
+    assert.equal(result.code, composing ? 'composition-active' : 'file-unavailable');
+    assert.deepEqual(operations, composing ? ['list-recents'] : ['list-recents', 'open-native-file']);
+  }
+});

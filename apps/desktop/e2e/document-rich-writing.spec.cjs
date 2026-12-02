@@ -41,7 +41,7 @@ test('rich long writing: headings, formatted paragraphs, source, history, export
   await createMarkdownCopy(page);await expect.poll(async()=>(await snap())?.confirmedCopy?.filePath).toBe(target);
   expect(await fs.readFile(target,'utf8')).toBe('\ufeff'+expected);await page.locator('#open-confirmed-copy').click();await expect.poll(async()=>(await snap())?.readOnly).toBe(true);expect((await snap()).source).toBe(expected);
   const id=await page.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,before.label);
-  await stop();await launch();await page.locator('#show-drafts').click();await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source===expected).toBe(true);
+  await stop();await launch();await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${id}"]`).getByRole('button',{name:'恢复副本'}).click();await expect.poll(async()=>(await snap())?.source===expected).toBe(true);
   expect(await fs.readFile(original,'utf8')).toBe('\ufeff'+source);expect(faults).toEqual([]);await stop();
   await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed:true,sessionRoots,textUnits:source.length,rounds,exits,faults,exactHistory:true,sourceUnchangedOutsideEdits:true,restartExact:true,nativeIME:'NOT VERIFIED'},null,2));
  }catch(error){

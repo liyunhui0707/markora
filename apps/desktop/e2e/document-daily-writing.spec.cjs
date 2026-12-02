@@ -47,7 +47,7 @@ for(const [chapters,nl] of [[160,'\n'],[700,'\r\n']]) test(`daily writing: ${cha
   await p.locator('#outline-filter').press('Enter');expect(await p.locator('#document-scroll').evaluate(n=>n.scrollTop)).toBeGreaterThan(10000);
   await backup(p);const saved=await snap(p),draftId=await p.evaluate(async label=>(await window.documentDemo.listDrafts()).drafts.find(d=>d.label===label).id,saved.label);
   evidence.input=await p.evaluate(()=>({peakPending,longTasks}));evidence.memory=await app.evaluate(({app})=>app.getAppMetrics().map(m=>({type:m.type,memory:m.memory})));
-  await stop();p=await launch();await p.locator('#show-drafts').click();await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
+  await stop();p=await launch();await clickWorkspaceControl(p,'show-drafts');await p.locator(`[data-draft-id="${draftId}"]`).getByRole('button',{name:'恢复副本'}).click();
   await expect.poll(async()=>(await snap(p))?.source===unicode).toBe(true);
   const recovered=await snap(p);expect(recovered.source).toBe(unicode);expect(recovered.bom).toBe(true);expect(recovered.canUndo).toBe(false);expect(recovered.confirmedCopy??null).toBeNull();
   const recoveredParagraph=p.locator('#editor .tiptap > p').first();await recoveredParagraph.click();
