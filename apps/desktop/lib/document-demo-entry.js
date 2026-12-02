@@ -209,10 +209,14 @@ function render(s) {
     byId('local-save-copy').disabled = byId('edit-copy').disabled;
     const option=[...byId('documents').options].find(item=>item.value===current.sessionId);
     if(option && option.textContent!==current.label)option.textContent=current.label;
-    byId('document-name').textContent = current.label; byId('document-full-name').textContent = current.label;
-    byId('document-location').textContent = temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
+    for(const id of ['document-name','document-full-name']){
+      const label=byId(id);
+      if(label.textContent!==current.label)label.textContent=current.label;
+    }
+    const location=temporary ? (current.originalSave?.available ? '保存目标：'+current.originalSave.filePath : '独立编辑副本 · 尚未关联文件') : current.location;
+    if(byId('document-location').textContent!==location)byId('document-location').textContent=location;
     const title=byId('document-info').querySelector('summary');
-    title.title=current.label;title.setAttribute('aria-label',current.label+'，文件信息');
+    if(title.title!==current.label){title.title=current.label;title.setAttribute('aria-label',current.label+'，文件信息');}
     updateFileBadge(s);
     byId('readonly-badge').title = temporary ? '本地备份与另存文件是不同状态，请查看旁边的备份提示。' : '原文只读；编辑副本可通过保存按钮写回支持的本地文件。';
     byId('temporary-notice').hidden = !temporary;

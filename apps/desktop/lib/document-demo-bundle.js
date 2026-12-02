@@ -67051,7 +67051,7 @@ SHA-256: ${last.sha256}` : "";
           button2.append(label2, detail2);
           button2.onclick = async () => {
             await navigate(id2);
-            if (context().state?.confirmed?.sessionId === id2 && !blocked()) {
+            if (context().state?.confirmed?.sessionId === id2 && !blocked() && byId2("original-save-status").hidden) {
               info.open = true;
               positionInfo();
             }
@@ -68046,12 +68046,17 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("local-save-copy").disabled = byId("edit-copy").disabled;
       const option = [...byId("documents").options].find((item3) => item3.value === current.sessionId);
       if (option && option.textContent !== current.label) option.textContent = current.label;
-      byId("document-name").textContent = current.label;
-      byId("document-full-name").textContent = current.label;
-      byId("document-location").textContent = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
+      for (const id2 of ["document-name", "document-full-name"]) {
+        const label = byId(id2);
+        if (label.textContent !== current.label) label.textContent = current.label;
+      }
+      const location = temporary ? current.originalSave?.available ? "\u4FDD\u5B58\u76EE\u6807\uFF1A" + current.originalSave.filePath : "\u72EC\u7ACB\u7F16\u8F91\u526F\u672C \xB7 \u5C1A\u672A\u5173\u8054\u6587\u4EF6" : current.location;
+      if (byId("document-location").textContent !== location) byId("document-location").textContent = location;
       const title = byId("document-info").querySelector("summary");
-      title.title = current.label;
-      title.setAttribute("aria-label", current.label + "\uFF0C\u6587\u4EF6\u4FE1\u606F");
+      if (title.title !== current.label) {
+        title.title = current.label;
+        title.setAttribute("aria-label", current.label + "\uFF0C\u6587\u4EF6\u4FE1\u606F");
+      }
       updateFileBadge(s);
       byId("readonly-badge").title = temporary ? "\u672C\u5730\u5907\u4EFD\u4E0E\u53E6\u5B58\u6587\u4EF6\u662F\u4E0D\u540C\u72B6\u6001\uFF0C\u8BF7\u67E5\u770B\u65C1\u8FB9\u7684\u5907\u4EFD\u63D0\u793A\u3002" : "\u539F\u6587\u53EA\u8BFB\uFF1B\u7F16\u8F91\u526F\u672C\u53EF\u901A\u8FC7\u4FDD\u5B58\u6309\u94AE\u5199\u56DE\u652F\u6301\u7684\u672C\u5730\u6587\u4EF6\u3002";
       byId("temporary-notice").hidden = !temporary;

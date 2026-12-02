@@ -97,7 +97,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
         button.type = 'button'; button.className = 'session-row'; button.dataset.sessionId = id;
         button.append(label, detail); button.onclick = async () => {
           await navigate(id);
-          if(context().state?.confirmed?.sessionId===id && !blocked()){info.open=true;positionInfo();}
+          if(context().state?.confirmed?.sessionId===id && !blocked() && byId('original-save-status').hidden){info.open=true;positionInfo();}
         };
         button.onpointerdown = event => { if (blocked()) event.preventDefault(); };
         const container = doc.createElement('div'), close = doc.createElement('button');
