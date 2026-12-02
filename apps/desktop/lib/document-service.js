@@ -185,7 +185,7 @@ function createDocumentService(options = {}) {
       if(originalWriter&&s.copy.ok&&s.copy.state==='created-confirmed'&&options.mode!=='export'){
         try{
           const snapshot=confirmedSnapshot(document,s.copy.copyId);
-          s.origin={snapshot,receipt:null,stopped:false};
+          s.origin={snapshot,receipt:null,stopped:false};pinOriginal(s);
           if(options.mode==='save-as'){s.acceptSaved(document.text,snapshot.identity);s.state='saved-confirmed';s.committed=true;s.lastCode=null;}
         }catch{/* Keep the independently verified copy, but do not invent a file binding. */}
       }
@@ -257,11 +257,76 @@ function createDocumentService(options = {}) {
     } finally { s.saving = false; }
   }
 
+  const fs=require('node:fs');
+  function releasePin(s){
+    if(s.pin!==undefined){fs.closeSync(s.pin);delete s.pin;}
+  }
+  function releaseFilePin(document){const s=sessions.get(document);if(s)releasePin(s);}
+  function pinOriginal(s){
+    releasePin(s);
+    if(!originalWriter?.locateFile)return;
+    const base=s.origin.snapshot;
+    let fd;
+    try{
+      fd=fs.openSync(base.filePath,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+      const stat=fs.fstatSync(fd,{bigint:true});
+      if(String(stat.dev)===base.identity.dev && String(stat.ino)===base.identity.ino){s.pin=fd;fd=undefined;}
+    }catch{/* Original save still independently checks its baseline. */}
+    finally{if(fd!==undefined)fs.closeSync(fd);}
+  }
+  function syncFileName(document){
+    const s=sessions.get(document),o=s?.origin;
+    if(!o || s.pin===undefined || s.saving || o.stopped || s.unverified || s.pending)return;
+    const base=o.snapshot;
+    try{
+      const stat=fs.lstatSync(base.filePath,{bigint:true,throwIfNoEntry:false});
+      if(stat && String(stat.ino)===base.identity.ino && String(stat.dev)===base.identity.dev &&
+          String(stat.ctimeNs)===base.identity.ctimeNs)return;
+      const located=originalWriter.locateFile(s.pin);
+      if(located===base.filePath || path.dirname(located)!==path.dirname(base.filePath) ||
+          !require('./document-save-policy').copyName(path.basename(located)))return;
+      const fresh=store.read(located);
+      if(fresh.filePath!==located || fresh.identity.dev!==base.identity.dev || fresh.identity.ino!==base.identity.ino)return;
+      // A move can coincide with a write. Carry the historical byte baseline to
+      // the verified new path; only ordinary conflict/reload logic can adopt edits.
+      o.snapshot=fresh.bytes.equals(base.bytes)?fresh:{...base,filePath:located,requestedPath:located};
+      if(document.dirty && !fresh.bytes.equals(base.bytes)){
+        s.linkedCheck={baseline:o.snapshot,observation:{state:'changed',code:'external-change',checkedAt:Date.now()}};
+        o.stopped=true;
+      }
+      return path.basename(located);
+    }catch{/* Missing, replaced and unverifiable files retain the normal conflict checks. */}
+  }
+  function renameFile(document,newName){
+    const s=sessions.get(document),o=s?.origin;
+    if(!o || !originalWriter?.renameFile || s.pin===undefined || s.saving || o.stopped || s.unverified ||
+        s.pending || unresolvedCopy(s) || document.blocked || !require('./document-save-policy').copyName(newName))return failure('rename-unavailable');
+    if(syncFileName(document))return failure('external-change');
+    const base=o.snapshot;
+    if(path.basename(base.filePath)===newName)return {ok:true};
+    let result;
+    try{
+      result=originalWriter.renameFile(s.pin,base,newName);
+      if(!result.ok){if(result.moved!==false)o.stopped=true;return failure(result.code);}
+      const destination=path.join(path.dirname(base.filePath),newName);
+      if(result.filePath!==destination || syncFileName(document)!==newName ||
+          o.snapshot.filePath!==destination)throw Error();
+      return {ok:true};
+    }catch(e){if(result?.ok || e.code==='rename-unconfirmed' || !e.code)o.stopped=true;return failure(e.code||'rename-unconfirmed');}
+  }
+  function refreshBoundFile(document,parse,adoptImages){
+    syncFileName(document);
+    const s=sessions.get(document),base=s?.origin?.snapshot;
+    const result=linked.refreshBoundFile(document,parse,adoptImages);
+    if(s?.origin && base!==s.origin.snapshot)pinOriginal(s);
+    return result;
+  }
+
   function bindOriginal(document, original) {
     const s=sessions.get(document),from=sessions.get(original);
     if(!originalWriter||!s?.syntheticTemporary||!from||from.syntheticTemporary||document.blocked)return false;
     if(!document.bytesForSave().equals(from.snapshot.bytes))return false;
-    s.origin={snapshot:from.snapshot,receipt:null,stopped:false};return true;
+    s.origin={snapshot:from.snapshot,receipt:null,stopped:false};pinOriginal(s);return true;
   }
   function getOriginalState(document) {
     const s=sessions.get(document),o=s?.origin;
@@ -285,7 +350,7 @@ function createDocumentService(options = {}) {
       if(result.ok){try{if(!valid())throw Error();originalWriter.acknowledge(result.recordId,result);}catch{Object.assign(result,{ok:false,state:'save-unverified',code:'save-receipt-unconfirmed'});}}
       const {snapshot:_snapshot,identity:_identity,...receipt}=result;
       o.receipt={...receipt,revision:expectedRevision,filePath:o.snapshot.filePath};
-      if(result.ok){o.snapshot=result.snapshot;o.confirmed=o.receipt;s.acceptSaved(text,result.snapshot.identity);s.state='saved-confirmed';s.committed=true;s.lastCode=null;}
+      if(result.ok){o.snapshot=result.snapshot;pinOriginal(s);o.confirmed=o.receipt;s.acceptSaved(text,result.snapshot.identity);s.state='saved-confirmed';s.committed=true;s.lastCode=null;}
       else {o.stopped=result.committed!==false||result.code==='external-change';if(result.committed!==false){s.unverified=true;s.committed=result.committed;s.state='replacement-unverified';}}
       return {ok:result.ok,code:result.code};
     }catch{o.stopped=true;s.unverified=true;s.committed=null;o.receipt={ok:false,state:'save-outcome-unknown',committed:null,code:'save-outcome-unknown',filePath:o.snapshot.filePath,revision:expectedRevision};return failure('save-outcome-unknown');}
@@ -301,12 +366,13 @@ function createDocumentService(options = {}) {
     if (session.saving) return { ok: false, code: 'save-in-progress' };
     if (unresolvedCopy(session)) return failure('unresolved-copy-state', { copyState: getCopyState(document) });
     if (session.pending || session.unverified) return failure('unresolved-save-state', { saveState: getSaveState(document) });
+    releasePin(session);
     sessions.delete(document); // No write, conversion or destruction of retained source.
     return { ok: true };
   }
 
   const linked=require('./document-linked-file').createLinkedFileAccess({store,sessions,openSnapshot,closeDocument:close});
-  return { ...linked, bindOriginal, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
+  return { ...linked, refreshBoundFile, syncFileName, renameFile, releaseFilePin, bindOriginal, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
 }
 
 module.exports = { createDocumentService };

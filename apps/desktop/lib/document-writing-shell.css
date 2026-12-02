@@ -352,3 +352,37 @@ body[data-document-state=empty] #empty-state {flex:1;justify-content:center;alig
   .titlebar-brand .brand-mark {display:none}
   #document-info {min-width:0}
 }
+
+#session-list {display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:thin;padding:0;min-width:0}
+.document-tab {display:flex;align-items:center;flex:0 1 auto;min-width:74px;max-width:220px;border-radius:7px}
+.document-tab:has(#document-info),.document-tab:hover {background:var(--active)}
+#session-list .session-row,#session-list #document-info summary {background:transparent;border:0;box-shadow:none;padding:6px 3px 6px 9px;text-align:left;min-width:0}
+#session-list .session-row strong,#document-name {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 12px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}
+#session-list .session-row::before {display:none}
+#session-list .tab-close {flex:none;width:20px;height:22px;line-height:1;padding:0;margin:0 2px 0 0;border:0;background:transparent;color:var(--muted);font-size:16px}
+#session-list .tab-close:hover {background:var(--line);color:var(--ink)}
+#document-info .document-info-panel {position:fixed;top:47px;left:clamp(8px,var(--panel-left,8px),calc(100vw - 352px));box-sizing:border-box;width:min(344px,calc(100vw - 16px));z-index:12}
+#document-full-name {max-width:100%;text-align:left;font-weight:600;overflow-wrap:anywhere;border:0;background:transparent;padding:4px}
+#document-full-name:enabled:hover {background:var(--active)}
+#file-actions-content button:not([hidden]) {display:flex;align-items:center;gap:10px;min-height:32px;font:400 13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:normal;padding:6px 10px}
+#file-actions-content button svg {display:none}
+#file-actions-content button::before {content:'';display:inline-block;width:16px;height:16px;flex:none;background:currentColor;mask:var(--menu-icon) center/contain no-repeat}
+#file-actions-content {min-width:188px}
+body[data-document-state=empty] #empty-state {padding-bottom:clamp(48px,12vh,140px)}
+#empty-state .welcome-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(100%,368px)}
+#empty-state .welcome-actions button {display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:15px;border:1px solid var(--line);border-radius:12px;font-size:14px;min-width:0}
+#empty-state .welcome-actions svg {flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+@media(max-width:450px){.titlebar-brand .brand-name{display:none}.document-tab{min-width:62px}#empty-state .welcome-actions{grid-template-columns:1fr;max-width:210px}}
+#save-original {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%203h13l4%204v14H3V3zM7%203v6h9V3M7%2021v-8h10v8%22/%3E%3C/svg%3E")}
+#show-drafts {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2013l4-9h10l4%209v7H3zM3%2013h6l2%203h2l2-3h6%22/%3E%3C/svg%3E")}
+#show-recents {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203a9%209%200%201%201-.1%200M12%207v5l4%202%22/%3E%3C/svg%3E")}
+#edit-block-source {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M7%206H4v12h3m10-12h3v12h-3M10%2016l4-8%22/%3E%3C/svg%3E")}
+#show-format-tools {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2018l5-13%205%2013M5%2013h6m4-2h6m-3%200v8%22/%3E%3C/svg%3E")}
+#show-document-find {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%203a7%207%200%201%201-.1%200m5%2012%206%206%22/%3E%3C/svg%3E")}
+#show-source {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%206l-6%206%206%206m8-12%206%206-6%206m-3-15-2%2018%22/%3E%3C/svg%3E")}
+#show-reading-settings {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18M3%2012h18M3%2018h18M7%203v6m9%200v6m-7%200v6%22/%3E%3C/svg%3E")}
+#toggle-document-outline {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%206h13M8%2012h13M8%2018h13M3%206h1m-1%206h1m-1%206h1%22/%3E%3C/svg%3E")}
+#show-details {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203a9%209%200%201%201-.1%200M12%2011v6m0-10v1%22/%3E%3C/svg%3E")}
+#close-current-document {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%206l12%2012M6%2018%2018%206%22/%3E%3C/svg%3E")}
+#create-test-copy {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%203h12l4%204v6M4%203v18h7M13%2019l6-6%203%203-6%206-4%201z%22/%3E%3C/svg%3E")}
+#export-copy {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204H4v17h16v-6M12%2012l9-9m-6%200h6v6%22/%3E%3C/svg%3E")}

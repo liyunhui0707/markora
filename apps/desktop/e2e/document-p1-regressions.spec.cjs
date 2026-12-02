@@ -1797,13 +1797,13 @@ test('titlebar document switcher keeps identity through switching, composition a
     await fs.writeFile(original, raw, {flag:'wx', mode:0o600});
     await app.evaluate(({dialog},filePath) => {dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});}, original);
     await expect(page.locator('#writing-app')).toBeVisible();
-    await expect(page.locator('#session-list button')).toHaveCount(0);
+    await expect(page.locator('#session-list .document-tab')).toHaveCount(0);
     await page.locator('#empty-open').click(); const sourceId=await page.locator('#documents').inputValue();
-    await expect(page.locator('#session-list button')).toHaveCount(1);
+    await expect(page.locator('#session-list .document-tab')).toHaveCount(1);
     await page.locator('#edit-copy').click(); const copyId=await page.locator('#documents').inputValue();
     const row = id => page.locator('#session-list button').filter({has:page.locator('strong')}).and(page.locator(`[data-session-id="${id}"]`));
     await expect(row(copyId)).toHaveAttribute('aria-current','true');
-    await expect(page.locator('#session-count')).toHaveText('2');
+    await expect(page.locator('.document-tab')).toHaveCount(2);
     await select('#editor p:first-of-type',0);await page.keyboard.type('X');await settled();
     const edited=(await snapshot(copyId)).snapshot;
     await switchWorkspaceDocument(page,sourceId);await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
@@ -1812,10 +1812,8 @@ test('titlebar document switcher keeps identity through switching, composition a
     expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
     await clickWorkspaceControl(page,'format-undo');await settled();expect((await snapshot(copyId)).snapshot.source).toBe(raw);
     await clickWorkspaceControl(page,'format-redo');await settled();expect((await snapshot(copyId)).snapshot.source).toBe(edited.source);
-    await page.locator('#document-info > summary').click();await page.locator('#session-filter').fill('不存在');await expect(page.locator('#session-empty')).toHaveText('没有匹配的已打开文档。');
-    expect(await page.locator('#documents').inputValue()).toBe(copyId);await page.locator('#session-filter').fill('');
     await page.locator('#editor .tiptap').dispatchEvent('compositionstart',{data:''});
-    await expect(row(sourceId)).toBeDisabled();await expect(page.locator('#session-filter')).toBeDisabled();
+    await expect(row(sourceId)).toBeDisabled();
     await expect(page.locator('#backup-summary')).toHaveText('输入中…');
     await expect(page.locator('#copy-operation-alert')).toBeHidden();
     await page.locator('#editor .tiptap').dispatchEvent('compositionend',{data:''});await settled();
@@ -1840,7 +1838,7 @@ test('titlebar document switcher keeps identity through switching, composition a
     await captureTestWindow(app,info.outputPath('approved-shell-writing.png'));
     await expect(page.locator('#document-sidebar')).toHaveCount(0);
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(390,800));
-    await page.locator('#document-info > summary').click();await expect(row(copyId)).toBeVisible();
+    await expect(page.locator('#document-info > summary')).toBeVisible();
     await switchWorkspaceDocument(page,sourceId);await expect(row(sourceId)).toBeHidden();
     await expect(page.locator('#readonly-badge')).toHaveText('原文只读');
     await captureTestWindow(app,info.outputPath('approved-shell-narrow.png'));
@@ -1978,7 +1976,7 @@ test('integrated appearance acceptance preserves writing across panels and respo
       const box = await page.locator('.document-info-panel').boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
       await expect(page.locator('#documents')).toHaveValue(copyId);
-      await page.locator('#session-filter').focus(); await page.keyboard.press('Escape');
+      await page.locator('#document-full-name').focus(); await page.keyboard.press('Escape');
       await expect.soft(popup, 'Keyboard exit works at width ' + width).not.toHaveAttribute('open', '', { timeout: 500 });
       await expect.soft(title).toBeFocused();
       if (await popup.evaluate(n => n.open)) await title.click();
@@ -2177,7 +2175,7 @@ test('individual document close cancels safely, keeps recoverable writing and re
     await expect(page.locator('#find-count')).toHaveText('1 / 1');
     await clickWorkspaceControl(page,'close-current-document');
     await expect(page.locator('#find-query')).toHaveValue(''); await expect(page.locator('#outline-list')).toBeEmpty();
-    await expect(page.locator('#empty-state')).toBeVisible(); await expect(page.locator('#session-count')).toHaveText('0');
+    await expect(page.locator('#empty-state')).toBeVisible(); await expect(page.locator('.document-tab')).toHaveCount(0);
     await expect(page.locator('#close-current-document')).toBeHidden(); await expect(page.locator('#editor')).toBeHidden();
     await clickWorkspaceControl(page,'show-drafts'); await page.locator('#refresh-drafts').click();
     await page.getByRole('button', { name: '恢复副本', exact: true }).click();

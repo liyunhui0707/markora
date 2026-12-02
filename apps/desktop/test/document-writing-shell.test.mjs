@@ -55,7 +55,7 @@ function sessionFixture() {
   c.state.confirmed = { sessionId: 'original', label: '<original>.md', source: 'Original 文本', readOnly: true };
   byId('documents').options = [{ value: 'original', textContent: '<original>.md' }, { value: 'draft', textContent: '编辑副本.md' }];
   byId('documents').value = 'original'; shell.sync();
-  const row = id => byId('session-list').children.find(n => n.dataset.sessionId === id);
+  const row = id => byId('session-list').children.flatMap(tab=>tab.children).find(n => n.dataset.sessionId === id);
   return { ...f, row };
 }
 test('titlebar switcher uses real session IDs and text labels, highlights only the confirmed identity', async () => {
@@ -84,24 +84,25 @@ test('titlebar switcher guards pending/composition states and ignores revoked or
     c.state[field] = 1; shell.sync(); let prevented = false;
     row('draft').onpointerdown({ preventDefault() { prevented = true; } }); row('draft').onclick();
     assert.equal(prevented, true); assert.equal(calls, 0); assert.equal(byId('documents').value, 'original');
-    assert.equal(byId('session-filter').disabled, field !== 'pending'); c.state[field] = 0;
+    c.state[field] = 0;
   }
   c.unavailable = id => id === 'draft'; shell.sync();
   row('draft').onclick(); assert.equal(calls, 0); assert.equal(row('draft').disabled, true);
   c.unavailable = () => false; shell.sync(); const stale = row('draft');
   byId('documents').options.pop(); shell.sync(); stale.onclick();
   assert.equal(calls, 0); assert.equal(row('draft'), undefined);
-  assert.equal(byId('session-count').textContent, '1');
+  assert.equal(byId('session-list').children.length,1);
 });
-test('filter and frequent status updates preserve row nodes and never switch the editor', () => {
-  const { c, byId, shell, row } = sessionFixture(); let calls = 0;
-  byId('documents').onchange = () => { ++calls; };
-  const sameRow = row('draft'); byId('session-filter').value = '编辑'; byId('session-filter').oninput();
-  assert.equal(row('original').hidden, true); assert.equal(row('draft').hidden, false);
-  c.state.confirmed.revision = 2; shell.sync(); assert.equal(row('draft'), sameRow); assert.equal(calls, 0);
-  byId('session-filter').value = 'missing'; byId('session-filter').oninput();
-  assert.equal(byId('session-empty').hidden, false); assert.equal(byId('documents').value, 'original');
-  assert.match(byId('document-statistics').textContent, /字符$/);
+test('each tab retains its controls across status updates', () => {
+  const { c, byId, shell, row } = sessionFixture();
+  const sameRow=row('draft');
+  assert.equal(byId('session-list').children.length,2);
+  assert.equal(row('original').hidden,true);
+  assert.equal(row('draft').hidden,false);
+  assert.equal(byId('session-list').children[1].children[1].title,'关闭 编辑副本.md');
+  c.state.confirmed.revision=2;shell.sync();
+  assert.equal(row('draft'),sameRow);
+  assert.equal(byId('documents').value,'original');
 });
 
 test('draft panel close and Escape preserve pending management, then cancel through the existing action', () => {

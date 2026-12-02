@@ -9,7 +9,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     const { loading, state: s } = context();
     return loading || s?.pending > 0 || s?.historyPending || s?.composing || s?.compositionInvalid;
   };
-  byId('session-filter').oninput = () => syncNavigation();
+
   byId('empty-new').onclick = () => { if (enabled && !blocked()) byId('new-temporary').click(); };
   const panels = [['show-drafts', 'draft-dialog'], ['show-details', 'document-details-dialog']];
   for (const [buttonId, dialogId] of panels) {
@@ -60,6 +60,14 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
   }, true);
   title.addEventListener('pointerdown', event => { if (blocked()) event.preventDefault(); });
   title.addEventListener('click', event => { if (blocked()) event.preventDefault(); });
+  function positionInfo(){
+    if(!info.open || !title.getBoundingClientRect)return;
+    const left=Math.max(8,Math.min(title.getBoundingClientRect().left,doc.documentElement.clientWidth-352));
+    info.style.setProperty('--panel-left',left+'px');
+  }
+  info.addEventListener('toggle',positionInfo);
+  doc.defaultView?.addEventListener('resize',positionInfo);
+  byId('session-list').addEventListener('scroll',positionInfo);
   function closePanels() {
     reading?.close(); sourceView?.close();
     for (const [, id] of panels) if (byId(id).open) byId(id).close();
@@ -80,16 +88,32 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     if (confirmed) metadata.set(confirmed.sessionId, { temporary: confirmed.temporary, readOnly: confirmed.readOnly,
       detail:confirmed.linkedFile?(confirmed.originalSave?.localProvider==='onedrive'?'OneDrive 文件':'文件'):filePresentation(confirmed).kind });
     const options = [...select.options], ids = new Set(options.map(o => o.value));
-    for (const [id, row] of rows) if (!ids.has(id)) { row.button.remove(); rows.delete(id); metadata.delete(id); }
+    for (const [id, row] of rows) if (!ids.has(id)) { if (info.parentElement===row.container) byId('header-start').append(info); row.container.remove(); rows.delete(id); metadata.delete(id); }
     const list = byId('session-list'), doc = list.ownerDocument;
     for (const option of options) {
       const id = option.value;
       if (!rows.has(id)) {
         const button = doc.createElement('button'), label = doc.createElement('strong'), detail = doc.createElement('small');
         button.type = 'button'; button.className = 'session-row'; button.dataset.sessionId = id;
-        button.append(label, detail); button.onclick = () => navigate(id);
+        button.append(label, detail); button.onclick = async () => {
+          await navigate(id);
+          if(context().state?.confirmed?.sessionId===id && !blocked()){info.open=true;positionInfo();}
+        };
         button.onpointerdown = event => { if (blocked()) event.preventDefault(); };
-        rows.set(id, { button, label, detail }); list.append(button);
+        const container = doc.createElement('div'), close = doc.createElement('button');
+        container.className = 'document-tab'; close.className = 'tab-close'; close.type = 'button'; close.textContent = '×';
+        close.onpointerdown = button.onpointerdown;
+        close.onclick = async () => {
+          if (close.disabled || blocked()) return;
+          const previous=context().state?.confirmed?.sessionId;
+          if(previous!==id)await navigate(id);
+          const action=byId('close-current-document');
+          if(context().state?.confirmed?.sessionId!==id || blocked() || action.disabled)return;
+          const closed=await action.onclick();
+          if(closed && previous!==id && previous!==context().state?.confirmed?.sessionId)await navigate(previous);
+        };
+        container.append(button, close); list.append(container);
+        rows.set(id, { container, button, label, detail, close });
       }
       const { button, label, detail } = rows.get(id), m = metadata.get(id);
       if (label.textContent !== option.textContent) label.textContent = option.textContent;
@@ -102,12 +126,16 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
       detail.hidden = !c.unavailable?.(id) && c.pendingSession !== id;
       const title = option.textContent + ' · ' + detailText;
       if (button.title !== title) button.title = title;
-      button.hidden = !option.textContent.toLocaleLowerCase().includes(byId('session-filter').value.trim().toLocaleLowerCase());
+      const {container,close} = rows.get(id);
+      close.disabled = button.disabled || (current==='true' && !!c.state?.locked);
+      const closeLabel='关闭 '+option.textContent;
+      if(close.title!==closeLabel){ close.title=closeLabel;close.setAttribute('aria-label',closeLabel); }
+      button.hidden = current==='true';
+      if(current==='true' && info.parentElement!==container){
+        container.prepend(info);
+        container.scrollIntoView?.({block:'nearest',inline:'nearest'});
+      }
     }
-    byId('session-filter-label').hidden = options.length < 2 && !byId('session-filter').value;
-    byId('session-count').textContent = String(options.length);
-    byId('session-empty').hidden = [...rows.values()].some(r => !r.button.hidden);
-    byId('session-empty').textContent = options.length ? '没有匹配的已打开文档。' : '打开一份文档，或从新的草稿开始。';
   }
   function sync() {
     if (!enabled) return;
@@ -122,7 +150,6 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('show-drafts').disabled = !!blocked() || byId('draft-recovery-panel').hidden;
     byId('show-details').disabled = !!blocked() || !s;
     byId('empty-new').disabled = !!blocked() || byId('new-temporary').disabled;
-    byId('session-filter').disabled = !!(context().loading||s?.historyPending||s?.compositionInvalid||s?.composing);
     // A confirmed snapshot can be presented many times while later keys are in flight.
     let count = characterCounts.get(current);
     if (current && count === undefined) {
@@ -132,7 +159,6 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('document-statistics').textContent = current ? count + ' 字符' : '';
     if (current?.sessionId !== previousSession) {
       byId('document-scroll').scrollTop = 0;
-      byId('session-filter').value = '';
       previousSession = current?.sessionId;
     }
     byId('details-document-name').textContent = current?.label || '未打开文档';
@@ -151,8 +177,8 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     enabled = true;
     byId('writing-app').hidden = false;
     byId('titlebar-actions').append(byId('new-temporary'), byId('open-file'));
-    byId('file-actions-content').prepend(byId('show-drafts'));
-    byId('header-start').append(byId('document-info'), byId('titlebar-actions'));
+    byId('file-actions-content').prepend(byId('save-original'),byId('show-drafts'));
+    byId('header-start').append(byId('session-list'), byId('titlebar-actions'));
     byId('header-end').prepend(byId('writing-actions'));
     byId('writing-actions').append(byId('file-actions'));
     byId('writing-app').prepend(byId('document-header'));

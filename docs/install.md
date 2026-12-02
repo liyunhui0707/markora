@@ -1,10 +1,10 @@
 # 在 Mac 上开始使用 Markora
 
-[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.90.0/Markora-0.90.0-arm64-mac.zip)
+[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.91.0/Markora-0.91.0-arm64-mac.zip)
 
 适用于 Apple M 系列芯片。在「 → 关于本机」查看芯片型号。安装包声明 macOS 12 或更新；旧系统版本尚未逐一实测。
 
-1. 下载 ZIP，双击解压。GitHub 附件中的 `Markora-0.90.0-arm64-mac.zip` 是应用程序包。
+1. 下载 ZIP，双击解压。GitHub 附件中的 `Markora-0.91.0-arm64-mac.zip` 是应用程序包。
 2. 将 `Markora.app` 拖入「应用程序」。以后从这里或 Dock 打开。
 3. 双击 Markora，点「新建 Markdown」，选一个普通本地文件夹，取名后开始写作。也可以「打开文件」继续编辑现有的 Markdown。
 

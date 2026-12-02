@@ -150,3 +150,53 @@ test('automatic files save, reload external replacements, preserve conflicts and
     if(!closed)await app.close();
   }
 });
+
+test('file tabs follow a verified rename, refuse collisions and close individually', async ({},info)=>{
+  test.setTimeout(70000);
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-')));
+  await fs.mkdir(info.outputDir,{recursive:true});
+  const fixture=require('../test/helpers/save-folder-fixture.cjs').createSaveFolderFixture(info.outputDir);
+  const folder=fixture.dir;
+  const files=['甲.md','乙.md','新名.md','外部名.md'].map(n=>path.join(folder,n));
+  await fs.writeFile(files[0],'甲正文',{mode:0o600});
+  await fs.writeFile(files[1],'乙正文',{mode:0o600});
+  const app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,cwd:root,
+    args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-writing-open',
+      '--document-automatic-files','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recent')],
+    env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()},chromiumSandbox:true});
+  try {
+    const p=await app.firstWindow(),tabs=p.locator('.document-tab'),title=p.locator('#document-name');
+    p.on('pageerror',e=>console.error(e.message));
+    await app.evaluate(({dialog},queue)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[queue.shift()]});},[files[0],files[1],files[0]]);
+    await p.locator('#empty-open').click();await expect(title).toHaveText('甲.md');
+    await p.locator('#open-file').click();await expect(tabs).toHaveCount(2);
+    await p.locator('#open-file').click();await expect(title).toHaveText('甲.md');await expect(tabs).toHaveCount(2);
+    await title.click();await p.locator('#document-full-name').click();
+    const input=p.locator('#draft-name-input');
+    await input.fill('乙');await p.locator('#name-apply').click();
+    await expect(p.locator('#draft-name-error')).toContainText('同名');
+    expect(await fs.readFile(files[1],'utf8')).toBe('乙正文');
+    await input.fill('新名');await p.locator('#name-apply').click();
+    await expect(title).toHaveText('新名.md');
+    expect(await fs.readFile(files[2],'utf8')).toBe('甲正文');
+    await expect(fs.stat(files[0])).rejects.toMatchObject({code:'ENOENT'});
+    await p.getByRole('button',{name:/乙.md/}).and(p.locator('.session-row')).click();
+    await fs.rename(files[2],files[3]);
+    await fs.writeFile(files[3],'外部正文');
+    const other=p.locator('.session-row').filter({hasText:'外部名.md'});
+    await expect(other).toBeVisible({timeout:11000});await other.click();
+    await expect(title).toHaveText('外部名.md');
+    await expect(p.locator('#editor .tiptap')).toContainText('外部正文');
+    await p.locator('#editor .tiptap').click();await p.keyboard.press('End');await p.keyboard.insertText('保存');
+    await expect.poll(()=>fs.readFile(files[3],'utf8')).toBe('外部正文保存');
+    await p.getByRole('button',{name:'关闭 乙.md',exact:true}).click();
+    await expect(tabs).toHaveCount(1);await expect(title).toHaveText('外部名.md');
+    await p.getByRole('button',{name:'关闭 外部名.md',exact:true}).click();
+    await expect(p.locator('#empty-new')).toBeVisible();await expect(tabs).toHaveCount(0);
+  }catch(e){console.error(e.message);throw e;}finally{
+    const page=(await app.windows())[0];
+    if(page && !page.isClosed())await page.keyboard.press('Escape').catch(()=>{});
+    await closeDocumentApp(app,{page});
+    fixture.archive({quiescent:true});
+  }
+});

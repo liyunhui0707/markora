@@ -31,6 +31,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     clearTimeout(s.autoTimer);
     clearTimeout(s.watchTimer);
     s.watcher?.close();
+    service.releaseFilePin?.(s.document);
     backups?.release(s.document, clean);
     sessions.delete(id); // Revoke authority before notifying the captured owner.
     try { if (!s.sender.isDestroyed()) s.sender.send('document-demo:invalidated', { sessionId: id }); }
@@ -103,7 +104,8 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     finally { binding.opening = false; }
   }
   function openPath(event, binding, file, recent = null, native = false) {
-    if (!native && !openForWriting && sessions.size >= 8) return failure('session-limit');
+    if(!openForWriting && !native && sessions.size>=8)return failure('session-limit');
+    for(const [,s] of sessions)if(s.win===binding.win && s.automatic)updateFileName(s);
     const opened = service.open(file, { parse: projectSource, maxBytes: MAX_DOCUMENT_BYTES });
     if (!opened.ok) {
       if (opened.document) service.close(opened.document);
@@ -118,12 +120,14 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       if(openForWriting){
         let retainedVersion=false;
         for(const [id,s] of sessions)if(s.win===binding.win&&s.temporary&&service.getLinkedFile?.(s.document)?.filePath===service.getLinkedFile?.(opened.document)?.filePath){
-          if(service.matchesLinkedFile?.(s.document,opened.document)){
+          if(service.matchesLinkedFile?.(s.document,opened.document) || s.automatic){
+            // In automatic mode the existing session owns its pending edits and conflicts.
+            // Renderer reconciliation runs after navigation at a settled input boundary.
             try{recentFiles?.remember(opened.document);}catch{/* Navigation only. */}service.close(opened.document);return {ok:true,reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(id,s)};
           }
           retainedVersion=true;
         }
-        if(native&&retainedVersion){service.close(opened.document);return failure('native-file-changed');}
+        if(retainedVersion){service.close(opened.document);return failure('native-file-changed');}
         if(sessions.size>=8){service.close(opened.document);return failure('session-limit');}
         images?.open(opened.document);
         const result=newTemporary(binding,{document:opened.document,label:path.basename(file),readOnly:true},()=>authorizedBinding(event)===binding,null,true);
@@ -196,7 +200,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     s.watcher?.close();
     try {
       s.watcher=require('node:fs').watch(path.dirname(file),{persistent:false},(_type,name)=>{
-        if(name && name!==path.basename(file))return;
+        if(name && name!==path.basename(service.getOriginalState(s.document)?.filePath||file))return;
         clearTimeout(s.watchTimer);
         s.watchTimer=setTimeout(()=>fileNotice(id,s),120);
       });
@@ -220,7 +224,9 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       s.autoTimer=null;
       s.firstUnsavedAt=null;
       if(sessions.get(id)!==s || !s.document.dirty || s.autoError)return;
+      updateFileName(s);
       const current=service.getOriginalState(s.document);
+      if(current && current.filePath!==origin.filePath){scheduleSave(id,s);return;}
       if(!current || current.stopped || current.filePath!==origin.filePath
           || (current.localProvider && s.originalSaveAccepted!==current.filePath))return;
       if(s.closing || s.copying){scheduleSave(id,s);return;}
@@ -252,10 +258,27 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     const id=data.sessionId,s=sessions.get(id);
     if(!s?.automatic || s.win!==binding.win || s.document.revision!==data.expectedRevision
        || s.copying || s.closing || s.autoFlight)return failure('document-busy');
+    const labels=[];
+    for(const [otherId,other] of sessions){
+      if(other.win!==binding.win || !other.automatic || other.closing || other.copying || other.autoFlight)continue;
+      updateFileName(other);
+      labels.push({id:otherId,label:other.label});
+    }
     refreshFile(s);
-    return {ok:true,code:'file-status',snapshot:snapshot(id,s)};
+    return {ok:true,code:'file-status',snapshot:snapshot(id,s),labels};
+  }
+  function updateFileName(s){
+    const name=service.syncFileName?.(s.document);
+    if(name)recordName(s,name);
+  }
+  function recordName(s,name){
+    s.label=name;
+    s.originalSaveAccepted=null;
+    backups?.fileNameChanged?.(s.document,name);
+    rememberLinked(s.document);
   }
   function refreshFile(s) {
+      updateFileName(s);
       const result=service.refreshBoundFile(s.document,projectSource,fresh=>{
         images?.open(fresh);
         backups?.settleSaved(s.document,s.label);
@@ -403,7 +426,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
   function request(event, payload) {
     const binding = authorizedBinding(event);
     if (!binding) return failure('unauthorized-sender');
-    const fields = { 'new-file':['operation'], 'import-referenced-image':['operation','sessionId','expectedRevision','href'], 'import-pasted-image':['operation','sessionId','expectedRevision','base64'], 'compare-linked-file':['operation','sessionId','expectedRevision'], 'edit-compared-file':['operation','sessionId','expectedRevision','comparisonToken'], 'inspect-linked-file':['operation','sessionId','expectedRevision'], 'open-linked-file':['operation','sessionId','expectedRevision'], 'reveal-linked-file':['operation','sessionId','expectedRevision'], 'save-original':['operation','sessionId','expectedRevision'], 'offload-save-recovery':['operation','recordId','expectedToken'], 'reveal-draft-archive':['operation','draftId'], 'list-save-recoveries':['operation'], 'reveal-save-staging':['operation','recordId'], 'reveal-save-recovery':['operation','recordId'], 'list-native-opens': ['operation'], 'dismiss-native-open': ['operation', 'requestId'], 'open-native-file': ['operation', 'requestId'], 'import-image': ['operation', 'sessionId', 'expectedRevision'], 'image-preview': ['operation', 'sessionId', 'expectedRevision', 'href'], 'rename-draft': ['operation', 'sessionId', 'expectedRevision', 'expectedLabel', 'label'], 'list-recents': ['operation'], 'clear-recents': ['operation'], 'open-recent': ['operation', 'recentId'], 'close-document': ['operation', 'sessionId', 'expectedRevision'], 'open-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'reveal-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'edit-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'create-persistent-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256','mode'], 'create-test-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'manage-draft': ['operation', 'draftId', 'action', 'expectedToken'], 'list-drafts': ['operation'], 'restore-draft': ['operation', 'draftId'], 'new-temporary': ['operation'], 'open-file': ['operation'], list: ['operation'], snapshot: ['operation', 'sessionId'], check: ['operation', 'sessionId'],
+    const fields = { 'new-file':['operation'], 'import-referenced-image':['operation','sessionId','expectedRevision','href'], 'import-pasted-image':['operation','sessionId','expectedRevision','base64'], 'compare-linked-file':['operation','sessionId','expectedRevision'], 'edit-compared-file':['operation','sessionId','expectedRevision','comparisonToken'], 'inspect-linked-file':['operation','sessionId','expectedRevision'], 'open-linked-file':['operation','sessionId','expectedRevision'], 'reveal-linked-file':['operation','sessionId','expectedRevision'], 'save-original':['operation','sessionId','expectedRevision'], 'offload-save-recovery':['operation','recordId','expectedToken'], 'reveal-draft-archive':['operation','draftId'], 'list-save-recoveries':['operation'], 'reveal-save-staging':['operation','recordId'], 'reveal-save-recovery':['operation','recordId'], 'list-native-opens': ['operation'], 'dismiss-native-open': ['operation', 'requestId'], 'open-native-file': ['operation', 'requestId'], 'import-image': ['operation', 'sessionId', 'expectedRevision'], 'image-preview': ['operation', 'sessionId', 'expectedRevision', 'href'], 'rename-file':['operation','sessionId','expectedRevision','expectedLabel','label'], 'rename-draft': ['operation', 'sessionId', 'expectedRevision', 'expectedLabel', 'label'], 'list-recents': ['operation'], 'clear-recents': ['operation'], 'open-recent': ['operation', 'recentId'], 'close-document': ['operation', 'sessionId', 'expectedRevision'], 'open-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'reveal-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'edit-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'create-persistent-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256','mode'], 'create-test-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'manage-draft': ['operation', 'draftId', 'action', 'expectedToken'], 'list-drafts': ['operation'], 'restore-draft': ['operation', 'draftId'], 'new-temporary': ['operation'], 'open-file': ['operation'], list: ['operation'], snapshot: ['operation', 'sessionId'], check: ['operation', 'sessionId'],
       format: ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'action', 'label', 'href', 'insert'],
       'source-edit': ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'insert'],
       edit: ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'insert'],
@@ -487,8 +510,8 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     if (s.closing) return reply(failure('close-in-progress'));
     if (s.copying) return reply(failure('copy-in-progress'));
     if (s.temporary && payload.operation === 'save') return reply(failure('temporary-not-persistable'));
-    if (s.readOnly && ['save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'rename-draft', 'format', 'source-edit', 'edit', 'save', 'undo', 'redo', 'check', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) return reply(failure('read-only-document'));
-    if (['compare-linked-file','edit-compared-file','inspect-linked-file','open-linked-file','reveal-linked-file','save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'image-preview', 'rename-draft', 'open-confirmed-copy', 'reveal-confirmed-copy', 'format', 'source-edit', 'edit-copy', 'edit', 'save', 'close', 'undo', 'redo', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) {
+    if (s.readOnly && ['save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'rename-file', 'rename-draft', 'format', 'source-edit', 'edit', 'save', 'undo', 'redo', 'check', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) return reply(failure('read-only-document'));
+    if (['compare-linked-file','edit-compared-file','inspect-linked-file','open-linked-file','reveal-linked-file','save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'image-preview', 'rename-file', 'rename-draft', 'open-confirmed-copy', 'reveal-confirmed-copy', 'format', 'source-edit', 'edit-copy', 'edit', 'save', 'close', 'undo', 'redo', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) {
       if (!Number.isSafeInteger(payload.expectedRevision) || payload.expectedRevision < 0) return reply(failure('invalid-revision'));
       if (payload.expectedRevision !== s.document.revision) return reply(failure('stale-revision'));
     }
@@ -505,6 +528,16 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
         }
         case 'import-image': return importImage(event, binding, id, s, payload);
         case 'image-preview': return images ? {ok: true, sessionId: id, revision: s.document.revision, href: payload.href, dataUrl: images.preview(s.document, payload.href)} : failure('image-preview-unavailable');
+        case 'rename-file': {
+          if(!s.fileDocument || !s.automatic)return reply(failure('rename-unavailable'));
+          updateFileName(s);
+          if(s.label!==payload.expectedLabel)return reply(failure('external-change'));
+          const stem=normalizeDraftName(payload.label);
+          if(!stem)return reply(failure('invalid-draft-name'));
+          const name=stem+'.md',result=service.renameFile(s.document,name);
+          if(result.ok){recordName(s,name);scheduleSave(id,s);}
+          return reply(result);
+        }
         case 'rename-draft': {
           if (!s.temporary || service.getOriginalState?.(s.document)?.available || !backups || s.document.blocked) return reply(failure('draft-name-unavailable'));
           if (payload.expectedLabel !== s.label) return reply(failure('stale-draft-name'));
