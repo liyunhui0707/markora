@@ -19,7 +19,7 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
   const s=sessions.get(document),base=target(s);if(!base)return failure('linked-file-unavailable');
   let state,reason;
   try{const current=store.read(base.filePath);state=current.sha256===base.sha256&&same(current.identity,base.identity)&&current.bytes.equals(base.bytes)?'unchanged':'changed';}
-  catch(e){reason=code(e);state=reason==='file-unavailable'?'missing':'unavailable';}
+  catch(e){reason=code(e);state=store.missingAtBoundPath(base,e)?'missing':'unavailable';}
   s.linkedCheck={baseline:base,observation:{state,code:reason||null,checkedAt:Date.now()}};
   if(s.origin&&['changed','missing'].includes(state))s.origin.stopped=true;
   return {ok:true};
@@ -58,7 +58,7 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
    observe('unchanged');comparisons.delete(document);
    return {ok:true,reloaded:true};
   }catch(e){
-   const reason=code(e);observe(reason==='file-unavailable'?'missing':'unavailable',reason);
+   const reason=code(e);observe(store.missingAtBoundPath(base,e)?'missing':'unavailable',reason);
    return failure(reason);
   }finally{if(fresh?.document)closeDocument(fresh.document);}
  }
@@ -81,7 +81,7 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
    opened=openSnapshot(current,{parse});if(!opened.ok)return failure(opened.code||'read-failed');
    const token=randomUUID();comparisons.set(document,{token,revision:document.revision,filePath:base.filePath,sha256:current.sha256,identity:current.identity});
    return {ok:true,comparison:{token,source:opened.document.text,bom:opened.document.bom,sha256:current.sha256,checkedAt,label:require('node:path').basename(base.filePath)}};
-  }catch(e){const reason=code(e),state=reason==='file-unavailable'?'missing':'unavailable';s.linkedCheck={baseline:base,observation:{state,code:reason,checkedAt:Date.now()}};if(s.origin&&state==='missing')s.origin.stopped=true;return failure(reason);}finally{if(opened?.document)closeDocument(opened.document);}
+  }catch(e){const reason=code(e),state=store.missingAtBoundPath(base,e)?'missing':'unavailable';s.linkedCheck={baseline:base,observation:{state,code:reason,checkedAt:Date.now()}};if(s.origin&&state==='missing')s.origin.stopped=true;return failure(reason);}finally{if(opened?.document)closeDocument(opened.document);}
  }
  function openComparedFile(document,token,parse){
   const cached=comparisons.get(document),base=target(sessions.get(document));

@@ -67,6 +67,16 @@ function createDocumentFileStore({ fs = nativeFs, unsafeExperimentalRoot, isolat
     } finally { if (fd !== undefined) fs.closeSync(fd); }
   }
 
+  function missingAtBoundPath(base, cause) {
+    if (cause.code !== 'ENOENT' || cause.path !== base.filePath) return false;
+    try {
+      const parent = path.dirname(base.filePath);
+      return fs.realpathSync(path.dirname(base.requestedPath)) === parent
+        && String(fs.statSync(parent, { bigint: true }).dev) === base.identity.dev
+        && !fs.lstatSync(base.filePath, { throwIfNoEntry: false });
+    } catch { return false; }
+  }
+
   function check(expected) {
     try {
       const current = read(expected.requestedPath);
@@ -324,7 +334,7 @@ function createDocumentFileStore({ fs = nativeFs, unsafeExperimentalRoot, isolat
       return {...result,snapshot:current};
     }catch{return {...result,ok:false,state:'save-unverified',code:'save-post-verification-failed'};}
   }
-  return { read, check, replace, replaceCoordinated, confirmDurability, createCopy: (name, bytes) => createCopy(name, bytes),
+  return { read, missingAtBoundPath, check, replace, replaceCoordinated, confirmDurability, createCopy: (name, bytes) => createCopy(name, bytes),
     createImageCopy: (name, bytes) => persistentCreateTask ? createCopy(name, bytes, true) : {ok:false,state:'not-created',created:false,code:'image-create-unavailable'}, authorizeSynthetic: createPolicy.authorizeSource };
 }
 

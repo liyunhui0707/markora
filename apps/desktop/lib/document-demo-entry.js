@@ -143,7 +143,7 @@ const copyActionsView = createCopyActionsView({ api, byId,
   busy: value => { loading = value; }, rerender: () => { if (controller) render(controller.state()); },
 });
 const testCopyView = createTestCopyView({ api, byId,
-  context: () => ({ controller, selected, loading, coordinate:true, invalid: activeInvalid() }),
+  context: () => ({ controller, selected, loading, closing: lifecycleCode(selected) === 'close-pending', coordinate:true, invalid: activeInvalid() }),
   busy: value => { loading = value; }, rerender: () => { if (controller) render(controller.state()); },
   focus: () => { if (editor?.isEditable) editor.view.focus(); },
 });
@@ -222,7 +222,7 @@ function render(s) {
     byId('temporary-notice').hidden = !temporary;
     byId('documents').hidden = true;
     document.title = fileWindowTitle(current);
-    if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus('');
+    if (navigationError === 'close-pending' || (s.inputPaused && !navigationError && !activeInvalid())) viewerStatus('');
     else if (navigationError || activeInvalid() || s.locked) viewerStatus('Editing unavailable: ' + (navigationError || lifecycleCode(selected) || s.code) + '. Retained input copies remain in this window.', true);
     else if (['unsafe-source-range','unsafe-format-range'].includes(s.code)) viewerStatus('此处暂不支持可视化修改。内容已保留，可在源码中编辑。', true, true);
     else if (s.code === 'memory-edited') viewerStatus(current.automaticSave ? '正文修改会自动保存。' : current.originalSave?.available ? '修改保留在草稿中，点击保存后写回文件。' : '修改保留在当前草稿中，原文件未改写。');

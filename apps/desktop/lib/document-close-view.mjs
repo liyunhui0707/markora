@@ -26,7 +26,8 @@ export function createCloseView({ api, byId, context, busy, rerender, closed, re
           'save-backup-unverified':'当前修改的恢复副本无法验证，文档仍打开。请另存新文件。',
           'external-change':'磁盘文件已变化。请比较两个版本或将当前修改另存。',
           'close-backup-unverified': '本地草稿尚未通过完整性验证，文档未关闭。请另存新文件保留内容。',
-          'unresolved-save-state': '文件创建结果尚未确认，文档保持打开，请先检查现有文件。',
+          'close-discard-unverified': '未能确认此标签的草稿已清理，文档仍保持打开。',
+          'unresolved-save-state': '上次文件操作的结果尚未确认。文档保持打开，请先核对文件。',
           'create-cancelled':'已取消保存，文档保持打开。','metadata-copy-failed':'保存未成功，文档保持打开。请查看保存提示。','close-save-failed':'保存未确认，文档保持打开。',
           'composition-active': '请先完成或取消当前输入，再关闭文档。' };
         report(messages[result?.code] || (result?.closed===false?'文档仍打开，请查看保存提示（'+result.code+'）。':'未能确认关闭结果，当前内容仍保留；请勿刷新窗口。'), result?.code !== 'close-cancelled');

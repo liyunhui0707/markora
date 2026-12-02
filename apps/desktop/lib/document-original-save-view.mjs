@@ -25,7 +25,22 @@ export function createOriginalSaveView({api,byId,context,busy,rerender,focus,ado
     if(last){const text=doc.createElement('p');text.textContent=`已保存回 ${last.filePath.split('/').pop()} · ${o.stopped?'当前文件状态需核对':s.confirmed.dirty?'之后的修改尚未保存':'当前正文已保存'}。`+(o.localProvider==='onedrive'?'已确认 OneDrive 本机文件写入；云端上传状态请在 OneDrive 中查看。请保留文件旁的恢复材料。':'');alert.append(text);}
     const message=originalSaveNotice(s.confirmed)||notices.get(c.selected)||'';
     if(message){const text=doc.createElement('p');text.textContent=message+(r?.code?`（${r.code}）`:'');alert.append(text);}
-    if(o.stopped&&s.confirmed.linkedFile){for(const [label,id] of [['核对两份内容','compare-linked-file'],['打开磁盘版','open-linked-file'],['另存新文件…','create-test-copy']]){const b=doc.createElement('button');b.type='button';b.textContent=label;b.disabled=!!(c.loading||c.invalid||s.locked||s.pending||s.historyPending||s.composing||s.compositionInvalid||s.recoveryRecords.length||s.source!==s.confirmed.source);b.onpointerdown=e=>byId(id).onpointerdown?.(e);b.onclick=()=>byId(id).click();alert.append(b);}}
+    if (o.stopped && s.confirmed.linkedFile) {
+      const actions = [['另存新文件…','create-test-copy']];
+      if (s.confirmed.linkedFile.checked?.state !== 'missing') {
+        actions.unshift(['核对两份内容','compare-linked-file'], ['打开磁盘版','open-linked-file']);
+      }
+      for (const [label,id] of actions) {
+        const action = doc.createElement('button');
+        action.type = 'button';
+        action.textContent = label;
+        action.disabled = !!(c.loading || c.invalid || s.locked || s.pending || s.historyPending
+          || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
+        action.onpointerdown = event => byId(id).onpointerdown?.(event);
+        action.onclick = () => byId(id).click();
+        alert.append(action);
+      }
+    }
     if(r?.recordId){const reveal=doc.createElement('button');reveal.type='button';reveal.textContent='查看保存版本';reveal.disabled=!!c.loading;reveal.onclick=()=>api.revealSaveRecovery(r.recordId);alert.append(reveal);}
     alert.hidden=!message;alert.dataset.tone=message?'error':'success'; // Routine success is already shown in the footer, without shifting the writing surface.
   }

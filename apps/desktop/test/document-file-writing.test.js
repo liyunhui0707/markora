@@ -5,14 +5,14 @@ const {createDocumentService}=require('../lib/document-service'),{createDocument
 const {createDocumentSessions}=require('../lib/document-session-ipc'),{createDraftStore}=require('../lib/document-draft-store'),{createNativeOpenQueue}=require('../lib/document-native-open');
 const hash=b=>createHash('sha256').update(b).digest('hex'),initial=process.cwd();let projectSource,mapTextEdit;
 test.before(async()=>({projectSource,mapTextEdit}=await import('../lib/document-source-map.mjs')));test.after(()=>process.chdir(initial));
-function fixture({writing=true,writerAvailable=true}={}){
+function fixture({writing=true,writerAvailable=true,confirm}={}){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'document-safe-create-writing-')));process.chdir(root);
  const file=path.join(root,'中文 文件.md'),bytes=Buffer.from('\ufefffirst.\r\n\r\nsecond.\r\n');fs.writeFileSync(file,bytes,{mode:0o600});
  const writer={calls:0,async replace({bytes,revision}){this.calls++;fs.writeFileSync(file,bytes);return {ok:true,state:'saved-confirmed',committed:true,revision,sha256:hash(bytes),identity:createDocumentFileStore().read(file).identity,recordId:randomUUID()};},acknowledge(){},list(){return {ok:true,records:[]};}};
  const service=createDocumentService({isolatedCreateRoot:root,...(writerAvailable?{originalWriter:writer}:{})}),win=new EventEmitter(),wc=new EventEmitter(),frame={url:'file:///synthetic/writing.html'},queue=createNativeOpenQueue(),recentFiles=require('../lib/document-recent-files').createRecentFiles(path.join(root,'recents'));let count=0,consent=true,chosen=file,closeRequests=0;
  Object.assign(wc,{mainFrame:frame,isDestroyed:()=>false,getURL:()=>frame.url,send(){}});Object.assign(win,{webContents:wc,isDestroyed:()=>false});
  const manager=createDocumentSessions({service,projectSource,mapTextEdit,windowFor:s=>s===wc?win:null,openForWriting:writing,draftStore:createDraftStore(path.join(root,'drafts')),nativeOpens:queue,recentFiles,
-  confirmClose:async()=>{closeRequests++;return true;},chooseFile:async()=>({canceled:false,filePaths:[chosen]}),confirmOriginalSave:async()=>consent,createTemporary:bytes=>{const p=path.join(root,'temp-'+(++count)+'.md');fs.writeFileSync(p,bytes,{flag:'wx',mode:0o600});return service.open(p,{syntheticTemporary:true});}});
+  confirmClose:async(...args)=>{closeRequests++;return confirm ? confirm(...args) : true;},chooseFile:async()=>({canceled:false,filePaths:[chosen]}),confirmOriginalSave:async()=>consent,createTemporary:bytes=>{const p=path.join(root,'temp-'+(++count)+'.md');fs.writeFileSync(p,bytes,{flag:'wx',mode:0o600});return service.open(p,{syntheticTemporary:true});}});
  manager.grant(win,frame.url);const event={sender:wc,senderFrame:frame},call=payload=>manager.request(event,payload);test.after(()=>win.emit('closed'));
  return {root,file,bytes,writer,manager,queue,win,wc,frame,call,consent:v=>consent=v,choose:v=>chosen=v,closeRequests:()=>closeRequests};
 }
@@ -69,4 +69,35 @@ test('Finder reuse checks all live versions before refusing a retained stale doc
  f.queue.enqueue(f.file);const request=f.queue.list().requests[0],opened=f.call({operation:'open-native-file',requestId:request.id});
  assert.equal(opened.ok,true);assert.equal(opened.reused,true);assert.equal(opened.snapshot.sessionId,latest.sessionId);assert.equal(f.call({operation:'list'}).sessions.length,2);
  assert(snapshot(f,old.sessionId).source.startsWith('Local '));assert.equal(fs.readFileSync(f.file,'utf8'),'New disk');
+});
+
+test('restoring the file while the discard prompt is open preserves both versions',async()=>{
+ let answer;
+ const f=fixture({confirm:(_win,_label,mode)=>{
+   assert.equal(mode,'missing');return new Promise(resolve=>{answer=resolve;});
+ }});
+ const opened=(await f.call({operation:'open-file'})).snapshot;
+ const local=edit(f,opened,'Keep ');f.manager.flushDrafts();
+ fs.renameSync(f.file,f.file+'.moved');
+ const pending=f.call({operation:'close-document',sessionId:local.sessionId,expectedRevision:local.revision});
+ fs.writeFileSync(f.file,'restored while waiting',{flag:'wx'});answer('discard');
+ assert.equal((await pending).code,'external-change');
+ assert.equal(snapshot(f,local.sessionId).source,local.source);
+ assert.equal(f.call({operation:'list-drafts'}).drafts.length,1);
+ assert.equal(fs.readFileSync(f.file,'utf8'),'restored while waiting');
+});
+
+test('a missing directory cannot authorize silent close or discard',async()=>{
+ const f=fixture({confirm:(_win,_label,mode)=>{assert.equal(mode,'stopped');return false;}});
+ const parent=path.join(f.root,'nested');fs.mkdirSync(parent);
+ const target=path.join(parent,'moved.md');fs.writeFileSync(target,'original');f.choose(target);
+ const opened=(await f.call({operation:'open-file'})).snapshot;
+ fs.renameSync(parent,parent+'-elsewhere');
+ const req={sessionId:opened.sessionId,expectedRevision:0};
+ // Reconcile as the automatic file watcher would, including the stopped flag.
+ f.call({operation:'inspect-linked-file',...req});
+ const checked=snapshot(f,opened.sessionId);
+ assert.equal(checked.linkedFile.checked.state,'unavailable');
+ const closed=await f.call({operation:'close-document',...req});
+ assert.equal(closed.closed,false);assert.equal(snapshot(f,opened.sessionId).source,'original');
 });

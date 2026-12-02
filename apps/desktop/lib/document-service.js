@@ -328,6 +328,10 @@ function createDocumentService(options = {}) {
     if(!document.bytesForSave().equals(from.snapshot.bytes))return false;
     s.origin={snapshot:from.snapshot,receipt:null,stopped:false};pinOriginal(s);return true;
   }
+  function matchesBoundContents(document) {
+    const base = sessions.get(document)?.origin?.snapshot;
+    return !!base && document.bytesForSave().equals(base.bytes);
+  }
   function getOriginalState(document) {
     const s=sessions.get(document),o=s?.origin;
     return o ? {available:true,filePath:o.snapshot.filePath,stopped:o.stopped,
@@ -372,7 +376,7 @@ function createDocumentService(options = {}) {
   }
 
   const linked=require('./document-linked-file').createLinkedFileAccess({store,sessions,openSnapshot,closeDocument:close});
-  return { ...linked, refreshBoundFile, syncFileName, renameFile, releaseFilePin, bindOriginal, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
+  return { ...linked, refreshBoundFile, syncFileName, renameFile, releaseFilePin, bindOriginal, matchesBoundContents, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
 }
 
 module.exports = { createDocumentService };

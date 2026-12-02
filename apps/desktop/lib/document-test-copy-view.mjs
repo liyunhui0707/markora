@@ -80,7 +80,7 @@ export function createTestCopyView({ api, byId, context, busy, rerender, focus }
     alert.textContent = receipt?.ok === false ? operationMessage(receipt).split('\n原因：')[0] + (receipt.filePath ? `\n${receipt.filePath}` : '')
       : reason && !confirmation ? ({ 'composition-active': s.compositionInvalid ? '当前输入未能确认，请查看保留的输入内容。' : '',
         'unconfirmed-input': '还有未确认的输入，暂不能另存文件；请先检查保留的输入内容。',
-        'document-locked': '当前文档暂不能导出。内容仍保留，请查看输入或会话错误提示。',
+        'document-locked': c.closing ? '' : '当前文档暂不能导出。内容仍保留，请查看输入或会话错误提示。',
         'unresolved-copy-state': '上次创建结果尚未确认，暂停再次创建；请查看详情，保留当前内容。',
         'copy-outcome-unknown': '上次创建结果未知，暂停再次创建；请查看详情，保留当前内容。' }[reason] || '') : '';
     alert.hidden = !alert.textContent;

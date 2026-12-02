@@ -200,3 +200,103 @@ test('file tabs follow a verified rename, refuse collisions and close individual
     fixture.archive({quiescent:true});
   }
 });
+
+test('missing files close from tabs, discard only their own draft, or keep and save as', async ({}, info) => {
+  test.setTimeout(90000);
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'document-safe-create-deleted-')));
+  await fs.mkdir(info.outputDir, { recursive: true });
+  const folder = require('../test/helpers/save-folder-fixture.cjs').createSaveFolderFixture(info.outputDir);
+  const file = name => path.join(folder.dir, name + '.md');
+  const names = ['Empty', 'Saved', 'Discard', 'Keep', 'Save As'];
+  for (const name of names) await fs.writeFile(file(name), name === 'Empty' ? '' : 'original', {flag:'wx',mode:0o600});
+  const launch = () => _electron.launch({
+    executablePath:process.env.E2E_ELECTRON_EXECUTABLE, cwd:root, chromiumSandbox:true,
+    args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-writing-open',
+      '--document-automatic-files','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recent')],
+    env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()}
+  });
+  const drafts = require('../lib/document-draft-store').createDraftStore(path.join(root,'drafts-files'));
+  let app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const banner = page.locator('#original-save-status');
+    await app.evaluate(({dialog}, {targets, destination}) => {
+      dialog.showOpenDialog = async () => ({canceled:false, filePaths:[targets.shift()]});
+      const copies = [null, destination];
+      dialog.showSaveDialog = async () => {
+        const filePath = copies.shift();
+        return filePath ? {canceled:false,filePath} : {canceled:true};
+      };
+      dialog.showMessageBox = async (_win, options) => {
+        global.closePrompt = options;
+        return new Promise(resolve => {global.chooseClose = response => {
+          global.closePrompt = null;
+          resolve({response});
+        };});
+      };
+    }, {targets:names.map(file),destination:file('Recovered')});
+    async function choose(label, choice) {
+      await page.getByRole('button',{name:'关闭 '+label+'.md',exact:true}).click();
+      await expect.poll(() => app.evaluate(() => global.closePrompt?.buttons)).toEqual(['另存为…','保留草稿并关闭','放弃修改并关闭','取消']);
+      const prompt = await app.evaluate(() => global.closePrompt);
+      expect(prompt.defaultId).not.toBe(prompt.buttons.indexOf('放弃修改并关闭'));
+      expect(prompt.cancelId).toBe(prompt.buttons.indexOf('取消'));
+      await expect(page.locator('#viewer-status')).not.toContainText('close-pending');
+      await expect(page.locator('#copy-operation-alert')).toBeHidden();
+      await app.evaluate((_electron, index) => global.chooseClose(index), prompt.buttons.indexOf(choice));
+    }
+    for (const name of names) {
+      await page.locator('#empty-open').click();
+      await expect(page.locator('#document-name')).toHaveText(name+'.md');
+      const editor = page.locator('#editor .tiptap');
+      if (name === 'Saved') {
+        await editor.click(); await page.keyboard.press('End'); await page.keyboard.insertText(' saved');
+        await expect.poll(() => fs.readFile(file(name),'utf8')).toBe('original saved');
+      }
+      await fs.unlink(file(name));
+      await expect(banner).toContainText('原位置已找不到此文件');
+      await expect(banner.getByRole('button',{name:'另存新文件…'})).toBeVisible();
+      await expect(banner.getByRole('button',{name:/核对两份内容|打开磁盘版/})).toHaveCount(0);
+      if (name === 'Empty' || name === 'Saved') {
+        await page.getByRole('button',{name:'关闭 '+name+'.md',exact:true}).click();
+      } else {
+        await editor.click(); await page.keyboard.press('End'); await page.keyboard.insertText(' local');
+        await expect.poll(() => drafts.list().drafts.find(row => row.label === name+'.md')?.revision).toBeGreaterThan(0);
+        if (name === 'Discard') {
+          await choose(name,'取消'); await expect(editor).toHaveText('original local');
+          await choose(name,'放弃修改并关闭');
+        } else if (name === 'Keep') {
+          await choose(name,'保留草稿并关闭');
+        } else {
+          await choose(name,'另存为…'); await expect(page.locator('#viewer-status')).toContainText('已取消保存');
+          await expect(editor).toHaveText('original local');
+          await choose(name,'另存为…');
+          await expect.poll(() => fs.readFile(file('Recovered'),'utf8').catch(() => null)).toBe('original local');
+        }
+      }
+      await expect(page.locator('#empty-open')).toBeVisible();
+      await expect(fs.stat(file(name))).rejects.toMatchObject({code:'ENOENT'});
+    }
+    await closeDocumentApp(app,{page});
+    app = await launch();
+    const restarted = await app.firstWindow();
+    await expect(restarted.locator('#empty-open')).toBeVisible();
+    let rows;
+    await expect.poll(async () => {
+      const catalog = await restarted.evaluate(() => window.documentDemo.listDrafts());
+      rows = catalog.drafts;
+      return rows?.map(row => row.label) ?? catalog.code;
+    }).toEqual(['Keep.md']);
+    expect(drafts.recover(rows[0].id).bytes.toString()).toBe('original local');
+    expect(drafts.list().archived.some(row => row.label === 'Discard.md')).toBe(false);
+    await expect(fs.stat(file('Discard'))).rejects.toMatchObject({code:'ENOENT'});
+    await closeDocumentApp(app,{page:restarted});
+    app = null;
+  } finally {
+    if (app && app.process().exitCode === null) {
+      await app.evaluate(({app}) => app.exit(1)).catch(()=>{});
+      await app.close().catch(()=>{});
+    }
+    folder.archive({quiescent:true});
+  }
+});

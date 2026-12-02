@@ -286,3 +286,28 @@ test('pre-management V1 records remain recoverable and malformed archive flags f
   const row = managementEntry(store, first.id); assert.equal(row.archived, false); assert.equal(row.manageToken, null);
   assert.equal(store.recover(first.id).bytes.toString(), 'legacy body'); assert.equal(row.warning, 'newer-draft-unreadable');
 });
+
+test('discard validates the current session generation before removing any of its backups',()=>{
+  const {dir,store}=fixture();
+  const old=save(store,'previous'), current=save(store,'latest',old), other=save(store,'unrelated');
+  assert.equal(store.discardSession(old.id,old.token,old.fingerprint),false);
+  assert.equal(store.discardSession(current.id,current.token,other.fingerprint),false);
+  assert.equal(store.recover(current.id).bytes.toString(),'latest');
+  assert.equal(store.discardSession(current.id,current.token,current.fingerprint),true);
+  const fresh=createDraftStore(dir);
+  assert.equal(fresh.recover(current.id).code,'draft-unavailable');
+  assert.equal(fresh.recover(other.id).bytes.toString(),'unrelated');
+  assert.deepEqual(fresh.list().archived,[]);
+});
+
+test('discard can confirm an already removed group after directory sync recovers',()=>{
+  let failSync=false;
+  const io=Object.create(fs);
+  io.fsyncSync=fd=>{if(failSync)throw Error('synthetic sync failure');fs.fsyncSync(fd);};
+  const {store}=fixture(io),draft=save(store,'session only');
+  failSync=true;
+  assert.equal(store.discardSession(draft.id,draft.token,draft.fingerprint),false);
+  failSync=false;
+  assert.equal(store.discardSession(draft.id,draft.token,draft.fingerprint),true);
+  assert.equal(store.recover(draft.id).code,'draft-unavailable');
+});
