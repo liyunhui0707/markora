@@ -19885,7 +19885,8 @@
     if (r?.committed === false && r.code === "unsupported-xattrs") return "\u672A\u4FDD\u5B58\uFF1A\u6587\u4EF6\u5E26\u6709\u5F53\u524D\u4E0D\u652F\u6301\u7684\u6269\u5C55\u5C5E\u6027\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\uFF0C\u53EF\u53E6\u5B58\u65B0\u6587\u4EF6\uFF1B\u8BF7\u52FF\u4E3A\u4FDD\u5B58\u800C\u79FB\u9664\u672A\u77E5\u5C5E\u6027\u3002";
     if (r?.committed === false && r.code === "save-recovery-capacity") return "\u4FDD\u5B58\u7248\u672C\u5DE5\u4F5C\u533A\u5DF2\u6EE1\u3002\u8BF7\u6253\u5F00\u201C\u8349\u7A3F\u201D\uFF0C\u5C06\u5DF2\u786E\u8BA4\u7684\u65E7\u4FDD\u5B58\u7248\u672C\u79FB\u5165\u6062\u590D\u5F52\u6863\uFF0C\u518D\u4FDD\u5B58\uFF1B\u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002";
     if (r?.ok === false && r.committed !== false) return "\u672C\u6B21\u4FDD\u5B58\u672A\u786E\u8BA4\uFF0C\u539F\u8DEF\u5F84\u53EF\u80FD\u5DF2\u7ECF\u66F4\u65B0\u3002\u5404\u7248\u672C\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u6062\u590D\u6750\u6599\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u6216\u56DE\u9000\u3002";
-    if (o?.stopped) return ["changed", "missing"].includes(current.linkedFile?.checked?.state) ? "\u4FDD\u5B58\u5DF2\u6682\u505C\uFF1A\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u6216\u79FB\u8D70\uFF0C\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\uFF0C\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002" : "\u4FDD\u5B58\u4ECD\u6682\u505C\uFF1A\u518D\u6B21\u68C0\u67E5\u4E0D\u4F1A\u6062\u590D\u5199\u56DE\u3002\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\uFF0C\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002";
+    if (o?.stopped && current.linkedFile?.checked?.state === "missing") return "\u539F\u4F4D\u7F6E\u5DF2\u627E\u4E0D\u5230\u6B64\u6587\u4EF6\uFF0C\u5DF2\u6682\u505C\u81EA\u52A8\u4FDD\u5B58\u3002";
+    if (o?.stopped) return current.linkedFile?.checked?.state === "changed" ? "\u4FDD\u5B58\u5DF2\u6682\u505C\uFF1A\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u6216\u79FB\u8D70\uFF0C\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\uFF0C\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002" : "\u4FDD\u5B58\u4ECD\u6682\u505C\uFF1A\u518D\u6B21\u68C0\u67E5\u4E0D\u4F1A\u6062\u590D\u5199\u56DE\u3002\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\uFF0C\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002";
     return r?.ok === false ? "\u672A\u4FDD\u5B58\u56DE\u539F\u6587\u4EF6\u3002\u8BF7\u4FDD\u7559\u8349\u7A3F\uFF0C\u91CD\u65B0\u6253\u5F00\u539F\u6587\u4EF6\u6838\u5BF9\uFF0C\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002" : "";
   }
 
@@ -21773,7 +21774,8 @@
             "save-backup-unverified": "\u5F53\u524D\u4FEE\u6539\u7684\u6062\u590D\u526F\u672C\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u6587\u6863\u4ECD\u6253\u5F00\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u3002",
             "external-change": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u3002\u8BF7\u6BD4\u8F83\u4E24\u4E2A\u7248\u672C\u6216\u5C06\u5F53\u524D\u4FEE\u6539\u53E6\u5B58\u3002",
             "close-backup-unverified": "\u672C\u5730\u8349\u7A3F\u5C1A\u672A\u901A\u8FC7\u5B8C\u6574\u6027\u9A8C\u8BC1\uFF0C\u6587\u6863\u672A\u5173\u95ED\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u4FDD\u7559\u5185\u5BB9\u3002",
-            "unresolved-save-state": "\u6587\u4EF6\u521B\u5EFA\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\uFF0C\u8BF7\u5148\u68C0\u67E5\u73B0\u6709\u6587\u4EF6\u3002",
+            "close-discard-unverified": "\u672A\u80FD\u786E\u8BA4\u6B64\u6807\u7B7E\u7684\u8349\u7A3F\u5DF2\u6E05\u7406\uFF0C\u6587\u6863\u4ECD\u4FDD\u6301\u6253\u5F00\u3002",
+            "unresolved-save-state": "\u4E0A\u6B21\u6587\u4EF6\u64CD\u4F5C\u7684\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002\u6587\u6863\u4FDD\u6301\u6253\u5F00\uFF0C\u8BF7\u5148\u6838\u5BF9\u6587\u4EF6\u3002",
             "create-cancelled": "\u5DF2\u53D6\u6D88\u4FDD\u5B58\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002",
             "metadata-copy-failed": "\u4FDD\u5B58\u672A\u6210\u529F\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002\u8BF7\u67E5\u770B\u4FDD\u5B58\u63D0\u793A\u3002",
             "close-save-failed": "\u4FDD\u5B58\u672A\u786E\u8BA4\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002",
@@ -65870,7 +65872,7 @@ SHA-256: ${last.sha256}${last.attachments?.length ? "\n\u56FE\u7247\u9644\u4EF6\
 ${receipt.filePath}` : "") : reason && !confirmation ? {
         "composition-active": s.compositionInvalid ? "\u5F53\u524D\u8F93\u5165\u672A\u80FD\u786E\u8BA4\uFF0C\u8BF7\u67E5\u770B\u4FDD\u7559\u7684\u8F93\u5165\u5185\u5BB9\u3002" : "",
         "unconfirmed-input": "\u8FD8\u6709\u672A\u786E\u8BA4\u7684\u8F93\u5165\uFF0C\u6682\u4E0D\u80FD\u53E6\u5B58\u6587\u4EF6\uFF1B\u8BF7\u5148\u68C0\u67E5\u4FDD\u7559\u7684\u8F93\u5165\u5185\u5BB9\u3002",
-        "document-locked": "\u5F53\u524D\u6587\u6863\u6682\u4E0D\u80FD\u5BFC\u51FA\u3002\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u67E5\u770B\u8F93\u5165\u6216\u4F1A\u8BDD\u9519\u8BEF\u63D0\u793A\u3002",
+        "document-locked": c.closing ? "" : "\u5F53\u524D\u6587\u6863\u6682\u4E0D\u80FD\u5BFC\u51FA\u3002\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u67E5\u770B\u8F93\u5165\u6216\u4F1A\u8BDD\u9519\u8BEF\u63D0\u793A\u3002",
         "unresolved-copy-state": "\u4E0A\u6B21\u521B\u5EFA\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u6682\u505C\u518D\u6B21\u521B\u5EFA\uFF1B\u8BF7\u67E5\u770B\u8BE6\u60C5\uFF0C\u4FDD\u7559\u5F53\u524D\u5185\u5BB9\u3002",
         "copy-outcome-unknown": "\u4E0A\u6B21\u521B\u5EFA\u7ED3\u679C\u672A\u77E5\uFF0C\u6682\u505C\u518D\u6B21\u521B\u5EFA\uFF1B\u8BF7\u67E5\u770B\u8BE6\u60C5\uFF0C\u4FDD\u7559\u5F53\u524D\u5185\u5BB9\u3002"
       }[reason] || "" : "";
@@ -65991,14 +65993,18 @@ SHA-256: ${last.sha256}` : "";
         alert.append(text5);
       }
       if (o.stopped && s.confirmed.linkedFile) {
-        for (const [label, id2] of [["\u6838\u5BF9\u4E24\u4EFD\u5185\u5BB9", "compare-linked-file"], ["\u6253\u5F00\u78C1\u76D8\u7248", "open-linked-file"], ["\u53E6\u5B58\u65B0\u6587\u4EF6\u2026", "create-test-copy"]]) {
-          const b = doc4.createElement("button");
-          b.type = "button";
-          b.textContent = label;
-          b.disabled = !!(c.loading || c.invalid || s.locked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
-          b.onpointerdown = (e) => byId2(id2).onpointerdown?.(e);
-          b.onclick = () => byId2(id2).click();
-          alert.append(b);
+        const actions2 = [["\u53E6\u5B58\u65B0\u6587\u4EF6\u2026", "create-test-copy"]];
+        if (s.confirmed.linkedFile.checked?.state !== "missing") {
+          actions2.unshift(["\u6838\u5BF9\u4E24\u4EFD\u5185\u5BB9", "compare-linked-file"], ["\u6253\u5F00\u78C1\u76D8\u7248", "open-linked-file"]);
+        }
+        for (const [label, id2] of actions2) {
+          const action = doc4.createElement("button");
+          action.type = "button";
+          action.textContent = label;
+          action.disabled = !!(c.loading || c.invalid || s.locked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
+          action.onpointerdown = (event) => byId2(id2).onpointerdown?.(event);
+          action.onclick = () => byId2(id2).click();
+          alert.append(action);
         }
       }
       if (r?.recordId) {
@@ -67905,7 +67911,7 @@ SHA-256: ${last.sha256}` : "";
   var testCopyView = createTestCopyView({
     api,
     byId,
-    context: () => ({ controller, selected, loading: loading2, coordinate: true, invalid: activeInvalid() }),
+    context: () => ({ controller, selected, loading: loading2, closing: lifecycleCode(selected) === "close-pending", coordinate: true, invalid: activeInvalid() }),
     busy: (value) => {
       loading2 = value;
     },
@@ -68062,7 +68068,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       byId("temporary-notice").hidden = !temporary;
       byId("documents").hidden = true;
       document.title = fileWindowTitle(current);
-      if (s.inputPaused && !navigationError && !activeInvalid()) viewerStatus("");
+      if (navigationError === "close-pending" || s.inputPaused && !navigationError && !activeInvalid()) viewerStatus("");
       else if (navigationError || activeInvalid() || s.locked) viewerStatus("Editing unavailable: " + (navigationError || lifecycleCode(selected) || s.code) + ". Retained input copies remain in this window.", true);
       else if (["unsafe-source-range", "unsafe-format-range"].includes(s.code)) viewerStatus("\u6B64\u5904\u6682\u4E0D\u652F\u6301\u53EF\u89C6\u5316\u4FEE\u6539\u3002\u5185\u5BB9\u5DF2\u4FDD\u7559\uFF0C\u53EF\u5728\u6E90\u7801\u4E2D\u7F16\u8F91\u3002", true, true);
       else if (s.code === "memory-edited") viewerStatus(current.automaticSave ? "\u6B63\u6587\u4FEE\u6539\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002" : current.originalSave?.available ? "\u4FEE\u6539\u4FDD\u7559\u5728\u8349\u7A3F\u4E2D\uFF0C\u70B9\u51FB\u4FDD\u5B58\u540E\u5199\u56DE\u6587\u4EF6\u3002" : "\u4FEE\u6539\u4FDD\u7559\u5728\u5F53\u524D\u8349\u7A3F\u4E2D\uFF0C\u539F\u6587\u4EF6\u672A\u6539\u5199\u3002");

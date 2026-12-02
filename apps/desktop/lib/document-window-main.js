@@ -113,7 +113,16 @@ app.whenReady().then(async () => {
         buttons:['保存','取消'],defaultId:0,cancelId:1,noLink:true});return r.response===0;
     }:null,
     chooseImage: win => dialog.showOpenDialog(win, {title: '选择本地图片', properties: ['openFile', 'dontAddToRecent'], filters: [{name: 'PNG / JPEG · 每张最多 4 MiB', extensions: ['png','jpg','jpeg']}] }),
-    confirmClose: readOnlyWindow ? async (win, label) => {
+    confirmClose: readOnlyWindow ? async (win, label, mode) => {
+      if (mode === 'missing' || mode === 'stopped') {
+        const missing = mode === 'missing';
+        const choices = missing ? ['save-as','keep-draft','discard',false] : ['save-as','keep-draft',false];
+        const buttons = missing ? ['另存为…','保留草稿并关闭','放弃修改并关闭','取消'] : ['另存为…','保留草稿并关闭','取消'];
+        const result = await dialog.showMessageBox(win, {type:'question', message:`关闭“${label}”？`,
+          detail:missing ? '原位置已找不到此文件。选择“放弃修改并关闭”将丢弃此标签的修改和草稿。' : '写回原文件已暂停。你可以另存为新文件，或保留本地草稿。',
+          buttons, defaultId:0, cancelId:buttons.length-1, noLink:true});
+        return choices[result.response] ?? false;
+      }
       const result=await dialog.showMessageBox(win,{type:'question',message:`保存对“${label}”的更改？`,
         detail:'保存会更新当前文件。也可以保留本地草稿后关闭，稍后从“草稿”恢复。',
         buttons:['保存','保留草稿并关闭','取消'],defaultId:0,cancelId:2,noLink:true});

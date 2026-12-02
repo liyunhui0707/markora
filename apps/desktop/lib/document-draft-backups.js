@@ -55,7 +55,7 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
   }
   function attach(document, label, recovery, deferInitial = false) {
     const target = recovery?.store || (deferInitial ? fileStore : store);
-    const e = { store:target, id: recovery && !recovery.warning ? recovery.id : target.newId(),
+    const e = { store:target, resumed:!!recovery && !recovery.warning, id: recovery && !recovery.warning ? recovery.id : target.newId(),
       token: recovery && !recovery.warning ? recovery.token : null, fingerprint: recovery && !recovery.warning ? recovery.identity : null, label, deferredInitial:deferInitial&&!recovery, sequence: 0, pending: false, timer: null };
     entries.set(document, e); if (!e.deferredInitial&&(document.text.length || recovery)) changed(document);
   }
@@ -117,13 +117,21 @@ function createDraftBackups(store, notify = () => {}, attachmentsFor = () => [],
     entries.get(document).sequence = entry.sequence + 1;
     notify(document, status(document));
   }
+  function discardSession(document) {
+    const entry = entries.get(document);
+    if (!entry || entry.resumed || entry.stopped || !entry.store.discardSession(entry.id, entry.token, entry.fingerprint)) return false;
+    clearTimeout(entry.timer);
+    recoveryIndex?.track(entry.id, false);
+    entries.delete(document); // release() must not flush a pending edit back to disk.
+    return true;
+  }
   function release(document, clean = false) {
     flush(document);
     const entry = entries.get(document);
     if (clean && entry) recoveryIndex?.track(entry.id, false);
     entries.delete(document);
   }
-  return {fileNameChanged, retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
+  return {fileNameChanged, retry(){for(const [doc,e] of entries){if(!e.stopped&&e.result?.state==='backup-failed'&&['draft-capacity','draft-record-capacity'].includes(e.result.code)){e.pending=true;flush(doc);}}}, attach, changed, status, discardSession, release, flush, verifyForClose, permitsOriginalWrite, settleSaved, rename,
     flushAll: () => { for (const doc of entries.keys()) flush(doc); },
     active: id => [...entries.values()].some(e => e.id === id) };
 }

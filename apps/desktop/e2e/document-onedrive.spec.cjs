@@ -16,7 +16,11 @@ test('OneDrive local workflow: coordinated save, attachments, alias export, conf
   app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-writing-open','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recents'),'--document-original-saves-test-root='+path.join(root,'versions')],cwd,env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()},chromiumSandbox:true});
   exit=new Promise(resolve=>app.process().once('close',(code,signal)=>resolve({code,signal})));page=await app.firstWindow();page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
   let selected=target;if(fixture.kind==='real-onedrive')selected=path.join(os.homedir(),'OneDrive',path.relative(path.join(os.homedir(),'Library/CloudStorage',fixture.dir.split('/Library/CloudStorage/')[1].split('/')[0]),target));
-  await app.evaluate(({dialog,BrowserWindow},{original,selected})=>{global.syntheticOneDriveConsents=[];dialog.showOpenDialog=async()=>({canceled:false,filePaths:[original]});dialog.showSaveDialog=async()=>({canceled:false,filePath:selected});dialog.showMessageBox=async(_win,options)=>{global.syntheticOneDriveConsents.push(options.detail);return {response:options.message.startsWith('保存对')?1:0};};dialog.showMessageBoxSync=()=>1;const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,850);w.showInactive();},{original,selected});
+  await app.evaluate(({dialog,BrowserWindow},{original,selected})=>{global.syntheticOneDriveConsents=[];dialog.showOpenDialog=async()=>({canceled:false,filePaths:[original]});dialog.showSaveDialog=async()=>({canceled:false,filePath:selected});dialog.showMessageBox=async(_win,options)=>{
+    global.syntheticOneDriveConsents.push(options.detail);
+    const keepDraft=options.buttons.indexOf('保留草稿并关闭');
+    return {response:keepDraft>=0?keepDraft:0};
+  };dialog.showMessageBoxSync=()=>1;const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,850);w.showInactive();},{original,selected});
   await expect(page.locator('#empty-open')).toBeEnabled();
  }
  async function stop(){if(app){await closeDocumentApp(app,{page,evidencePath:info.outputPath('close-diagnostic.json')});app=null;const e=await exit;exits.push(e);expect(e).toEqual({code:0,signal:null});}}

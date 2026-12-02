@@ -30,7 +30,8 @@ export function originalSaveNotice(current){
  if(r?.committed===false&&r.code==='unsupported-xattrs')return '未保存：文件带有当前不支持的扩展属性，原文件未改写。当前草稿保留，可另存新文件；请勿为保存而移除未知属性。';
  if(r?.committed===false&&r.code==='save-recovery-capacity')return '保存版本工作区已满。请打开“草稿”，将已确认的旧保存版本移入恢复归档，再保存；当前正文保留。';
  if(r?.ok===false&&r.committed!==false)return '本次保存未确认，原路径可能已经更新。各版本已保留，请检查恢复材料；不会自动重试或回退。';
- if(o?.stopped)return ['changed','missing'].includes(current.linkedFile?.checked?.state)
+ if(o?.stopped && current.linkedFile?.checked?.state==='missing')return '原位置已找不到此文件，已暂停自动保存。';
+ if(o?.stopped)return current.linkedFile?.checked?.state==='changed'
   ?'保存已暂停：磁盘文件已变化或移走，当前草稿保留。请打开磁盘版核对，或另存新文件。'
   :'保存仍暂停：再次检查不会恢复写回。当前草稿保留，请打开磁盘版核对或另存新文件。';
  return r?.ok===false?'未保存回原文件。请保留草稿，重新打开原文件核对，或另存新文件。':'';

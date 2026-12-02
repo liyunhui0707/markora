@@ -505,6 +505,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     if (payload.operation === 'close-document') return closeDocumentSession({ id, session: s,
       revision: payload.expectedRevision, authorized: () => authorizedBinding(event) === binding && sessions.get(id) === s,
       service, backups, confirm: confirmClose, refreshClean:s.automatic?()=>refreshFile(s):null, autoSave: s.automatic && !s.autoError,
+      saveAs:()=>persistentCopy(event,binding,id,s,{...payload,expectedSha256:sourceHash(s.document.bytesForSave()),mode:'save-as'}),
       save:()=>service.getOriginalState?.(s.document)?.available?saveOriginal(event,binding,id,s,payload):persistentCopy(event,binding,id,s,{...payload,expectedSha256:sourceHash(s.document.bytesForSave()),mode:'save-as'}),
       invalidate:(id, session) => invalidate(id, session, true), snapshot: () => snapshot(id, s) });
     if (s.closing) return reply(failure('close-in-progress'));

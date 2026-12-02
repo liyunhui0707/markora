@@ -155,6 +155,33 @@ function createDraftStore(root, { fs = nativeFs } = {}) {
       if (directory !== undefined) try { fs.closeSync(directory); } catch { /* Directory sync/read verification determines receipt. */ }
     }
   }
+  // Only the session that owns the last verified generation may retire this group.
+  function discardSession(id, token, fingerprint) {
+    let directory;
+    try {
+      const files = group(id);
+      if (!files.length && !token) return true;
+      if (files.length && files[0] !== token) return false;
+      const known = files.map(name => read(name));
+      if (known.length && known[0].identity !== fingerprint) return false;
+      // An earlier discard can remove the head but fail its directory sync.
+      // Reconfirm an empty group durably on retry without recreating the draft.
+      directory = fs.openSync(root, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      const opened = fs.fstatSync(directory, {bigint:true});
+      if (opened.dev !== initial.dev || opened.ino !== initial.ino) return false;
+      verifyRoot();
+      // Remove the current generation last, preserving a recoverable head on interruption.
+      for (const entry of known.reverse()) {
+        verifyRoot();
+        const file = path.join(root, entry.token);
+        if (stamp(fs.lstatSync(file, {bigint:true})) !== entry.identity) return false;
+        fs.unlinkSync(file);
+      }
+      fs.fsyncSync(directory);
+      return group(id).length === 0;
+    } catch { return false; }
+    finally { if (directory !== undefined) fs.closeSync(directory); }
+  }
   function save(data) { return writeRecord(data); }
   function manage(id, action, expectedToken) {
     try {
@@ -186,6 +213,6 @@ function createDraftStore(root, { fs = nativeFs } = {}) {
       return result.ok ? { ok: true, state: archived ? 'archived' : 'available' } : result;
     } catch (e) { return { ok: false, state: 'not-changed', code: e.code || 'draft-management-failed' }; }
   }
-  return { list, recover, save, manage, locateArchive:id=>archive.folder(id), newId: randomUUID };
+  return { list, recover, save, manage, discardSession, locateArchive:id=>archive.folder(id), newId: randomUUID };
 }
 module.exports = { createDraftStore };
