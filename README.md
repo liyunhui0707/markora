@@ -4,9 +4,9 @@
 使用源码模式处理完整 Markdown，在已关联的可写文件中自动保存正文，并保留本地草稿和保存版本。
 不需要账号、Vault 或托管服务。
 
-[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.89.0/Markora-0.89.0-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
+[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.90.0/Markora-0.90.0-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
 
-**Markora 0.89.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
+**Markora 0.90.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
 [GitHub Releases](https://github.com/liyunhui0707/markora/releases) 为准。
 当前支持 Apple Silicon / arm64。本轮构建采用 ad-hoc 签名，未进行 Developer ID 签名和公证。
 
