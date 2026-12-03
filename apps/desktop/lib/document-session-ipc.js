@@ -423,10 +423,37 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     }catch{return {ok:false,code:'save-outcome-unknown',...(authorized()?{snapshot:snapshot(id,s)}:{})};}
     finally{s.copying=false;}
   }
+  async function locateMovedFile(event,binding,id,s,payload,reply) {
+    if (!s.automatic || !s.fileDocument || typeof chooseFile !== 'function'
+        || service.getLinkedFile(s.document)?.checked?.state !== 'missing') return reply(failure('relocate-unavailable'));
+    s.copying = true;
+    try {
+      const picked = await chooseFile(binding.win);
+      if (authorizedBinding(event) !== binding || sessions.get(id) !== s) return failure('unknown-session');
+      if (s.document.revision !== payload.expectedRevision) return reply(failure('stale-revision'));
+      if (picked?.canceled) return reply(failure('open-cancelled'));
+      const file = picked?.filePaths?.[0];
+      if (picked?.canceled !== false || picked.filePaths?.length !== 1 || !supportedOpenPath(file))
+        return reply(failure('unsupported-path'));
+      for (const other of sessions.values()) {
+        if (other !== s && other.fileDocument && service.getOriginalState(other.document)?.filePath === file)
+          return reply(failure('file-already-open'));
+      }
+      const result = service.locateMovedFile(s.document, file);
+      if (result.ok) {
+        images?.relocate(s.document,file);
+        enableAutomatic(id,s);
+        recordName(s,path.basename(file));
+        scheduleSave(id,s);
+        fileNotice(id,s);
+      }
+      return reply(result);
+    } finally { s.copying = false; }
+  }
   function request(event, payload) {
     const binding = authorizedBinding(event);
     if (!binding) return failure('unauthorized-sender');
-    const fields = { 'new-file':['operation'], 'import-referenced-image':['operation','sessionId','expectedRevision','href'], 'import-pasted-image':['operation','sessionId','expectedRevision','base64'], 'compare-linked-file':['operation','sessionId','expectedRevision'], 'edit-compared-file':['operation','sessionId','expectedRevision','comparisonToken'], 'inspect-linked-file':['operation','sessionId','expectedRevision'], 'open-linked-file':['operation','sessionId','expectedRevision'], 'reveal-linked-file':['operation','sessionId','expectedRevision'], 'save-original':['operation','sessionId','expectedRevision'], 'offload-save-recovery':['operation','recordId','expectedToken'], 'reveal-draft-archive':['operation','draftId'], 'list-save-recoveries':['operation'], 'reveal-save-staging':['operation','recordId'], 'reveal-save-recovery':['operation','recordId'], 'list-native-opens': ['operation'], 'dismiss-native-open': ['operation', 'requestId'], 'open-native-file': ['operation', 'requestId'], 'import-image': ['operation', 'sessionId', 'expectedRevision'], 'image-preview': ['operation', 'sessionId', 'expectedRevision', 'href'], 'rename-file':['operation','sessionId','expectedRevision','expectedLabel','label'], 'rename-draft': ['operation', 'sessionId', 'expectedRevision', 'expectedLabel', 'label'], 'list-recents': ['operation'], 'clear-recents': ['operation'], 'open-recent': ['operation', 'recentId'], 'close-document': ['operation', 'sessionId', 'expectedRevision'], 'open-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'reveal-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'edit-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'create-persistent-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256','mode'], 'create-test-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'manage-draft': ['operation', 'draftId', 'action', 'expectedToken'], 'list-drafts': ['operation'], 'restore-draft': ['operation', 'draftId'], 'new-temporary': ['operation'], 'open-file': ['operation'], list: ['operation'], snapshot: ['operation', 'sessionId'], check: ['operation', 'sessionId'],
+    const fields = { 'new-file':['operation'], 'import-referenced-image':['operation','sessionId','expectedRevision','href'], 'import-pasted-image':['operation','sessionId','expectedRevision','base64'], 'compare-linked-file':['operation','sessionId','expectedRevision'], 'edit-compared-file':['operation','sessionId','expectedRevision','comparisonToken'], 'inspect-linked-file':['operation','sessionId','expectedRevision'], 'open-linked-file':['operation','sessionId','expectedRevision'], 'reveal-linked-file':['operation','sessionId','expectedRevision'], 'save-original':['operation','sessionId','expectedRevision'], 'offload-save-recovery':['operation','recordId','expectedToken'], 'reveal-draft-archive':['operation','draftId'], 'list-save-recoveries':['operation'], 'reveal-save-staging':['operation','recordId'], 'reveal-save-recovery':['operation','recordId'], 'list-native-opens': ['operation'], 'dismiss-native-open': ['operation', 'requestId'], 'open-native-file': ['operation', 'requestId'], 'import-image': ['operation', 'sessionId', 'expectedRevision'], 'image-preview': ['operation', 'sessionId', 'expectedRevision', 'href'], 'locate-moved-file':['operation','sessionId','expectedRevision'], 'rename-file':['operation','sessionId','expectedRevision','expectedLabel','label'], 'rename-draft': ['operation', 'sessionId', 'expectedRevision', 'expectedLabel', 'label'], 'list-recents': ['operation'], 'clear-recents': ['operation'], 'open-recent': ['operation', 'recentId'], 'close-document': ['operation', 'sessionId', 'expectedRevision'], 'open-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'reveal-confirmed-copy': ['operation', 'sessionId', 'expectedRevision', 'copyId'], 'edit-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'create-persistent-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256','mode'], 'create-test-copy': ['operation', 'sessionId', 'expectedRevision', 'expectedSha256'], 'manage-draft': ['operation', 'draftId', 'action', 'expectedToken'], 'list-drafts': ['operation'], 'restore-draft': ['operation', 'draftId'], 'new-temporary': ['operation'], 'open-file': ['operation'], list: ['operation'], snapshot: ['operation', 'sessionId'], check: ['operation', 'sessionId'],
       format: ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'action', 'label', 'href', 'insert'],
       'source-edit': ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'insert'],
       edit: ['operation', 'sessionId', 'expectedRevision', 'from', 'to', 'insert'],
@@ -511,8 +538,8 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     if (s.closing) return reply(failure('close-in-progress'));
     if (s.copying) return reply(failure('copy-in-progress'));
     if (s.temporary && payload.operation === 'save') return reply(failure('temporary-not-persistable'));
-    if (s.readOnly && ['save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'rename-file', 'rename-draft', 'format', 'source-edit', 'edit', 'save', 'undo', 'redo', 'check', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) return reply(failure('read-only-document'));
-    if (['compare-linked-file','edit-compared-file','inspect-linked-file','open-linked-file','reveal-linked-file','save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'image-preview', 'rename-file', 'rename-draft', 'open-confirmed-copy', 'reveal-confirmed-copy', 'format', 'source-edit', 'edit-copy', 'edit', 'save', 'close', 'undo', 'redo', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) {
+    if (s.readOnly && ['save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'locate-moved-file', 'rename-file', 'rename-draft', 'format', 'source-edit', 'edit', 'save', 'undo', 'redo', 'check', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) return reply(failure('read-only-document'));
+    if (['compare-linked-file','edit-compared-file','inspect-linked-file','open-linked-file','reveal-linked-file','save-original', 'import-referenced-image', 'import-pasted-image', 'import-image', 'image-preview', 'locate-moved-file', 'rename-file', 'rename-draft', 'open-confirmed-copy', 'reveal-confirmed-copy', 'format', 'source-edit', 'edit-copy', 'edit', 'save', 'close', 'undo', 'redo', 'create-test-copy', 'create-persistent-copy'].includes(payload.operation)) {
       if (!Number.isSafeInteger(payload.expectedRevision) || payload.expectedRevision < 0) return reply(failure('invalid-revision'));
       if (payload.expectedRevision !== s.document.revision) return reply(failure('stale-revision'));
     }
@@ -529,6 +556,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
         }
         case 'import-image': return importImage(event, binding, id, s, payload);
         case 'image-preview': return images ? {ok: true, sessionId: id, revision: s.document.revision, href: payload.href, dataUrl: images.preview(s.document, payload.href)} : failure('image-preview-unavailable');
+        case 'locate-moved-file': return locateMovedFile(event,binding,id,s,payload,reply);
         case 'rename-file': {
           if(!s.fileDocument || !s.automatic)return reply(failure('rename-unavailable'));
           updateFileName(s);

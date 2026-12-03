@@ -297,6 +297,30 @@ function createDocumentService(options = {}) {
       return path.basename(located);
     }catch{/* Missing, replaced and unverifiable files retain the normal conflict checks. */}
   }
+  function locateMovedFile(document, selectedPath) {
+    const s = sessions.get(document), origin = s?.origin, base = origin?.snapshot;
+    if (!origin?.stopped || s.pin === undefined || s.saving || s.unverified || s.pending
+        || unresolvedCopy(s) || document.blocked) return failure('relocate-unavailable');
+    try {
+      linked.inspectLinkedFile(document);
+      if (linked.getLinkedFile(document)?.checked?.state !== 'missing') return failure('external-change');
+      const policy = require('./document-save-policy');
+      if (!policy.copyName(path.basename(selectedPath)) || originalWriter.locateFile(s.pin) !== selectedPath)
+        return failure('not-moved-file');
+      policy.persistentDirectory(path.dirname(selectedPath));
+      const fresh = store.read(selectedPath);
+      if (fresh.filePath !== selectedPath || fresh.identity.dev !== base.identity.dev || fresh.identity.ino !== base.identity.ino)
+        return failure('not-moved-file');
+      // Keep both versions available for the existing comparison workflow.
+      const changed = !fresh.bytes.equals(base.bytes);
+      origin.snapshot = changed ? {...base, requestedPath:selectedPath, filePath:selectedPath} : fresh;
+      origin.stopped = changed;
+      origin.receipt = null;
+      s.linkedCheck = {baseline:origin.snapshot, observation:{state:changed ? 'changed' : 'unchanged',
+        code:changed ? 'external-change' : null, checkedAt:Date.now()}};
+      return {ok:true};
+    } catch { return failure('relocate-unavailable'); }
+  }
   function renameFile(document,newName){
     const s=sessions.get(document),o=s?.origin;
     if(!o || !originalWriter?.renameFile || s.pin===undefined || s.saving || o.stopped || s.unverified ||
@@ -376,7 +400,7 @@ function createDocumentService(options = {}) {
   }
 
   const linked=require('./document-linked-file').createLinkedFileAccess({store,sessions,openSnapshot,closeDocument:close});
-  return { ...linked, refreshBoundFile, syncFileName, renameFile, releaseFilePin, bindOriginal, matchesBoundContents, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
+  return { ...linked, refreshBoundFile, syncFileName, locateMovedFile, renameFile, releaseFilePin, bindOriginal, matchesBoundContents, getOriginalState, saveOriginal, listSaveRecoveries, locateSaveRecovery, locateSaveStaging, offloadSaveRecovery, open, save, checkExternal, close, getSaveState, retryDurability, createIsolatedCopy, createPersistentCopy, getCopyState, getConfirmedCopy, openConfirmedCopy, locateConfirmedCopy };
 }
 
 module.exports = { createDocumentService };

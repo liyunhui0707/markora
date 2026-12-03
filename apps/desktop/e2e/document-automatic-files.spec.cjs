@@ -151,7 +151,7 @@ test('automatic files save, reload external replacements, preserve conflicts and
   }
 });
 
-test('file tabs follow a verified rename, refuse collisions and close individually', async ({},info)=>{
+test('automatic files save composed input to its own tab after switching; file tabs follow a verified rename, refuse collisions and close individually', async ({},info)=>{
   test.setTimeout(70000);
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-')));
   await fs.mkdir(info.outputDir,{recursive:true});
@@ -189,6 +189,19 @@ test('file tabs follow a verified rename, refuse collisions and close individual
     await expect(p.locator('#editor .tiptap')).toContainText('外部正文');
     await p.locator('#editor .tiptap').click();await p.keyboard.press('End');await p.keyboard.insertText('保存');
     await expect.poll(()=>fs.readFile(files[3],'utf8')).toBe('外部正文保存');
+    const paragraph=p.locator('#editor .tiptap p').first();
+    const cdp=await p.context().newCDPSession(p);
+    await paragraph.click();
+    await p.keyboard.press('End');
+    await expect.poll(()=>paragraph.evaluate(n=>n.closest('.tiptap').editor.state.selection.$from.parentOffset)).toBe('外部正文保存'.length);
+    await cdp.send('Input.imeSetComposition',{text:'ceshi',selectionStart:5,selectionEnd:5});
+    await expect(p.locator('#status')).toContainText('"composing":true');
+    await cdp.send('Input.insertText',{text:'测试'});
+    await p.locator('.session-row').filter({hasText:'乙.md'}).click();
+    await expect(title).toHaveText('乙.md');
+    await expect(paragraph).toHaveText('乙正文');
+    await expect.poll(()=>fs.readFile(files[3],'utf8')).toBe('外部正文保存测试');
+    expect(await fs.readFile(files[1],'utf8')).toBe('乙正文');
     await p.getByRole('button',{name:'关闭 乙.md',exact:true}).click();
     await expect(tabs).toHaveCount(1);await expect(title).toHaveText('外部名.md');
     await p.getByRole('button',{name:'关闭 外部名.md',exact:true}).click();
@@ -298,5 +311,54 @@ test('missing files close from tabs, discard only their own draft, or keep and s
       await app.close().catch(()=>{});
     }
     folder.archive({quiescent:true});
+  }
+});
+
+test('automatic files save only to the explicitly located moved document',async ({},info)=>{
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-relocate-')));
+  await fs.mkdir(info.outputDir,{recursive:true});
+  const fixture=require('../test/helpers/save-folder-fixture.cjs').createSaveFolderFixture(info.outputDir);
+  const dir=fixture.dir;
+  await fs.mkdir(path.join(dir,'moved'),{recursive:true});
+  const old=path.join(dir,'Note.md'), moved=path.join(dir,'moved','Renamed.md'), wrong=path.join(dir,'Renamed.md');
+  await fs.writeFile(old,'原文',{mode:0o600});
+  await fs.writeFile(wrong,'原文',{mode:0o600});
+  const app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,cwd:root,
+    args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-writing-open',
+      '--document-automatic-files','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recent')],
+    env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()},chromiumSandbox:true});
+  try {
+    const page=await app.firstWindow(), editor=page.locator('#editor .tiptap'), banner=page.locator('#original-save-status');
+    await app.evaluate(({dialog},files)=>{
+      dialog.showOpenDialog=async()=>{const file=files.shift();return {canceled:!file,filePaths:file?[file]:[]};};
+    },[old,null,wrong,moved,old]);
+    await page.locator('#empty-open').click();
+    await expect(editor).toHaveText('原文');
+    const session=await page.locator('#documents').inputValue();
+    await fs.rename(old,moved);
+    const locate=banner.getByRole('button',{name:'定位文件…'});
+    await locate.click();
+    await expect(locate).toBeEnabled();
+    await locate.click();
+    await expect(banner).toContainText('请选择原来移走的那份');
+    await locate.click();
+    await expect(page.locator('#document-name')).toHaveText('Renamed.md');
+    await editor.click();await page.keyboard.press('End');await page.keyboard.insertText('继续');
+    await expect.poll(()=>fs.readFile(moved,'utf8')).toBe('原文继续');
+    expect(await page.locator('#documents').inputValue()).toBe(session);
+    await expect(fs.stat(old)).rejects.toMatchObject({code:'ENOENT'});
+    expect(await fs.readFile(wrong,'utf8')).toBe('原文');
+    await fs.rename(moved,old);
+    await expect(locate).toBeVisible();
+    await editor.click();await page.keyboard.press('End');await page.keyboard.insertText('本地');
+    await fs.writeFile(old,'磁盘修改');
+    await locate.click();
+    await expect(banner.getByRole('button',{name:'核对两份内容'})).toBeVisible();
+    await expect(editor).toHaveText('原文继续本地');
+    expect(await fs.readFile(old,'utf8')).toBe('磁盘修改');
+  } finally {
+    await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
+    await app.close();
+    fixture.archive({quiescent:true});
   }
 });
