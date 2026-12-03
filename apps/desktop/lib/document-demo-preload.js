@@ -46,7 +46,7 @@ const request = async (operation, data = {}) => {
   const standardOpening=operation==='open-file';
   const newFile=operation==='new-file';
   const writingSnapshot=r=>r.openedForWriting===true?r.snapshot?.temporary===true&&r.snapshot.readOnly===false&&r.snapshot.originalSave?.available===true&&typeof r.snapshot.linkedFile?.filePath==='string'&&r.snapshot.originalSave.filePath===r.snapshot.linkedFile.filePath:r.openedForWriting===undefined&&r.snapshot?.readOnly===true&&r.snapshot.temporary!==true;
-  const linkedAction=['inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
+  const linkedAction=['locate-moved-file','inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
   const originalSaving=operation==='save-original';
   const forking = operation === 'edit-copy' || operation === 'restore-draft';
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
@@ -116,8 +116,11 @@ const request = async (operation, data = {}) => {
     ? result.snapshot?.sessionId!==sessionId||result.snapshot.revision!==data.expectedRevision||typeof result.comparison?.source!=='string'||result.comparison.source.length>524288||!/^[a-f0-9-]{36}$/.test(result.comparison.token)||!/^[a-f0-9]{64}$/.test(result.comparison.sha256)
     :result.sessionId!==sessionId||result.requestRevision!==data.expectedRevision||result.comparisonToken!==data.comparisonToken||!writingSnapshot(result)||result.snapshot.sessionId===sessionId||result.snapshot.revision!==0||result.snapshot.canUndo||result.snapshot.canRedo||states.has(result.snapshot.sessionId))))){unknown.set(sessionId,'comparison-outcome-unknown');return {ok:false,code:'comparison-outcome-unknown'};}
   if(linkedAction&&(!result||typeof result.ok!=='boolean'||(result.ok&&
-    (operation==='inspect-linked-file'
+    (['inspect-linked-file','locate-moved-file'].includes(operation)
       ? result.snapshot?.sessionId!==sessionId||result.snapshot.revision!==data.expectedRevision
+        || (operation==='locate-moved-file' && (!result.snapshot.automaticSave || !result.snapshot.originalSave?.available
+          || typeof result.snapshot.linkedFile?.filePath!=='string' || result.snapshot.originalSave.filePath!==result.snapshot.linkedFile.filePath
+          || result.snapshot.linkedFile.checked?.state!==(result.snapshot.originalSave.stopped?'changed':'unchanged')))
       : result.sessionId!==sessionId||result.requestRevision!==data.expectedRevision||
         (operation==='open-linked-file'&&(typeof result.snapshot?.sessionId!=='string'||result.snapshot.sessionId===sessionId||result.snapshot.readOnly!==true||result.snapshot.temporary===true||states.has(result.snapshot.sessionId))))))){
     unknown.set(sessionId,'linked-action-unknown');return {ok:false,code:'linked-action-unknown'};
@@ -213,6 +216,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   importReferencedImage: data => request('import-referenced-image',data),
   importPastedImage: data => request('import-pasted-image',data),
   importImage: data => request('import-image', data), imagePreview,
+  locateMovedFile: data => request('locate-moved-file', data),
   renameFile: data => request('rename-file', data),
   renameDraft: data => request('rename-draft', data),
   listRecents: () => request('list-recents'),

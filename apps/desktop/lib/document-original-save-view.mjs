@@ -23,26 +23,49 @@ export function createOriginalSaveView({api,byId,context,busy,rerender,focus,ado
     if(!o)return;
     const r=o.receipt;
     if(last){const text=doc.createElement('p');text.textContent=`已保存回 ${last.filePath.split('/').pop()} · ${o.stopped?'当前文件状态需核对':s.confirmed.dirty?'之后的修改尚未保存':'当前正文已保存'}。`+(o.localProvider==='onedrive'?'已确认 OneDrive 本机文件写入；云端上传状态请在 OneDrive 中查看。请保留文件旁的恢复材料。':'');alert.append(text);}
-    const message=originalSaveNotice(s.confirmed)||notices.get(c.selected)||'';
+    const message=[originalSaveNotice(s.confirmed),notices.get(c.selected)].filter(Boolean).join(' ');
     if(message){const text=doc.createElement('p');text.textContent=message+(r?.code?`（${r.code}）`:'');alert.append(text);}
     if (o.stopped && s.confirmed.linkedFile) {
       const actions = [['另存新文件…','create-test-copy']];
       if (s.confirmed.linkedFile.checked?.state !== 'missing') {
         actions.unshift(['核对两份内容','compare-linked-file'], ['打开磁盘版','open-linked-file']);
       }
+      if (s.confirmed.automaticSave && s.confirmed.linkedFile.checked?.state === 'missing')
+        actions.unshift(['定位文件…',null]);
       for (const [label,id] of actions) {
         const action = doc.createElement('button');
         action.type = 'button';
         action.textContent = label;
-        action.disabled = !!(c.loading || c.invalid || s.locked || s.pending || s.historyPending
+        action.disabled = !!((!id && unknown.has(c.selected)) || c.loading || c.invalid || s.locked || s.pending || s.historyPending
           || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
-        action.onpointerdown = event => byId(id).onpointerdown?.(event);
-        action.onclick = () => byId(id).click();
+        action.onpointerdown = event => { if (id) byId(id).onpointerdown?.(event); };
+        action.onclick = id ? () => byId(id).click() : locate;
         alert.append(action);
       }
     }
     if(r?.recordId){const reveal=doc.createElement('button');reveal.type='button';reveal.textContent='查看保存版本';reveal.disabled=!!c.loading;reveal.onclick=()=>api.revealSaveRecovery(r.recordId);alert.append(reveal);}
     alert.hidden=!message;alert.dataset.tone=message?'error':'success'; // Routine success is already shown in the footer, without shifting the writing surface.
+  }
+  async function locate() {
+    const c=context(), s=c.controller?.state();
+    if (!s || c.loading || c.invalid || unknown.has(c.selected) || s.confirmed.linkedFile?.checked?.state !== 'missing'
+        || s.pending || s.locked || s.historyPending || s.composing || s.compositionInvalid
+        || s.recoveryRecords.length || s.source !== s.confirmed.source) return;
+    busy(true); rerender();
+    try {
+      const result=await api.locateMovedFile({sessionId:c.selected,expectedRevision:s.confirmed.revision});
+      if (context().controller !== c.controller || context().selected !== c.selected) return;
+      if (result.snapshot?.sessionId === c.selected && result.snapshot.revision === s.confirmed.revision
+          && result.snapshot.source === s.confirmed.source) c.controller.refresh(result);
+      const messages={'not-moved-file':'请选择原来移走的那份 Markdown 文件。','file-already-open':'此文件已在其他标签中打开。'};
+      if (['linked-action-unknown','ipc-outcome-unknown'].includes(result.code)) throw Error();
+      if (!result.ok && result.code !== 'open-cancelled')
+        notices.set(c.selected,messages[result.code] || '无法核对文件位置，请检查所选文件。');
+      else notices.delete(c.selected);
+    } catch {
+      unknown.add(c.selected);
+      notices.set(c.selected,'定位结果尚未确认，请在文档详情中核对保存位置。');
+    } finally { busy(false); rerender(); focus(); }
   }
   async function save(){
     const c=context(),s=c.controller?.state();if(originalSaveRefusal(s,c)||unknown.has(c.selected))return;

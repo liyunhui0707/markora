@@ -65986,7 +65986,7 @@ SHA-256: ${last.sha256}` : "";
         text5.textContent = `\u5DF2\u4FDD\u5B58\u56DE ${last.filePath.split("/").pop()} \xB7 ${o.stopped ? "\u5F53\u524D\u6587\u4EF6\u72B6\u6001\u9700\u6838\u5BF9" : s.confirmed.dirty ? "\u4E4B\u540E\u7684\u4FEE\u6539\u5C1A\u672A\u4FDD\u5B58" : "\u5F53\u524D\u6B63\u6587\u5DF2\u4FDD\u5B58"}\u3002` + (o.localProvider === "onedrive" ? "\u5DF2\u786E\u8BA4 OneDrive \u672C\u673A\u6587\u4EF6\u5199\u5165\uFF1B\u4E91\u7AEF\u4E0A\u4F20\u72B6\u6001\u8BF7\u5728 OneDrive \u4E2D\u67E5\u770B\u3002\u8BF7\u4FDD\u7559\u6587\u4EF6\u65C1\u7684\u6062\u590D\u6750\u6599\u3002" : "");
         alert.append(text5);
       }
-      const message = originalSaveNotice(s.confirmed) || notices.get(c.selected) || "";
+      const message = [originalSaveNotice(s.confirmed), notices.get(c.selected)].filter(Boolean).join(" ");
       if (message) {
         const text5 = doc4.createElement("p");
         text5.textContent = message + (r?.code ? `\uFF08${r.code}\uFF09` : "");
@@ -65997,13 +65997,17 @@ SHA-256: ${last.sha256}` : "";
         if (s.confirmed.linkedFile.checked?.state !== "missing") {
           actions2.unshift(["\u6838\u5BF9\u4E24\u4EFD\u5185\u5BB9", "compare-linked-file"], ["\u6253\u5F00\u78C1\u76D8\u7248", "open-linked-file"]);
         }
+        if (s.confirmed.automaticSave && s.confirmed.linkedFile.checked?.state === "missing")
+          actions2.unshift(["\u5B9A\u4F4D\u6587\u4EF6\u2026", null]);
         for (const [label, id2] of actions2) {
           const action = doc4.createElement("button");
           action.type = "button";
           action.textContent = label;
-          action.disabled = !!(c.loading || c.invalid || s.locked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
-          action.onpointerdown = (event) => byId2(id2).onpointerdown?.(event);
-          action.onclick = () => byId2(id2).click();
+          action.disabled = !!(!id2 && unknown.has(c.selected) || c.loading || c.invalid || s.locked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source);
+          action.onpointerdown = (event) => {
+            if (id2) byId2(id2).onpointerdown?.(event);
+          };
+          action.onclick = id2 ? () => byId2(id2).click() : locate;
           alert.append(action);
         }
       }
@@ -66017,6 +66021,29 @@ SHA-256: ${last.sha256}` : "";
       }
       alert.hidden = !message;
       alert.dataset.tone = message ? "error" : "success";
+    }
+    async function locate() {
+      const c = context(), s = c.controller?.state();
+      if (!s || c.loading || c.invalid || unknown.has(c.selected) || s.confirmed.linkedFile?.checked?.state !== "missing" || s.pending || s.locked || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source) return;
+      busy(true);
+      rerender();
+      try {
+        const result = await api2.locateMovedFile({ sessionId: c.selected, expectedRevision: s.confirmed.revision });
+        if (context().controller !== c.controller || context().selected !== c.selected) return;
+        if (result.snapshot?.sessionId === c.selected && result.snapshot.revision === s.confirmed.revision && result.snapshot.source === s.confirmed.source) c.controller.refresh(result);
+        const messages2 = { "not-moved-file": "\u8BF7\u9009\u62E9\u539F\u6765\u79FB\u8D70\u7684\u90A3\u4EFD Markdown \u6587\u4EF6\u3002", "file-already-open": "\u6B64\u6587\u4EF6\u5DF2\u5728\u5176\u4ED6\u6807\u7B7E\u4E2D\u6253\u5F00\u3002" };
+        if (["linked-action-unknown", "ipc-outcome-unknown"].includes(result.code)) throw Error();
+        if (!result.ok && result.code !== "open-cancelled")
+          notices.set(c.selected, messages2[result.code] || "\u65E0\u6CD5\u6838\u5BF9\u6587\u4EF6\u4F4D\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u6240\u9009\u6587\u4EF6\u3002");
+        else notices.delete(c.selected);
+      } catch {
+        unknown.add(c.selected);
+        notices.set(c.selected, "\u5B9A\u4F4D\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5728\u6587\u6863\u8BE6\u60C5\u4E2D\u6838\u5BF9\u4FDD\u5B58\u4F4D\u7F6E\u3002");
+      } finally {
+        busy(false);
+        rerender();
+        focus2();
+      }
     }
     async function save() {
       const c = context(), s = c.controller?.state();

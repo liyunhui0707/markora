@@ -4,9 +4,9 @@
 使用源码模式处理完整 Markdown，在已关联的可写文件中自动保存正文，并保留本地草稿和保存版本。
 不需要账号、Vault 或托管服务。
 
-[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.91.1/Markora-0.91.1-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
+[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.92.0/Markora-0.92.0-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
 
-**Markora 0.91.1** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
+**Markora 0.92.0** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
 [GitHub Releases](https://github.com/liyunhui0707/markora/releases) 为准。
 当前支持 Apple Silicon / arm64。本轮构建采用 ad-hoc 签名，未进行 Developer ID 签名和公证。
 
@@ -49,7 +49,7 @@
 
 开发中的版本在标题栏显示版本号和构建类型。本机打包默认标为「本机测试版」。制作正式发布包时向 `tools/package-document.cjs` 传入 `--release-build`。
 
-标题栏的「⋯」可打开源码、文档详情、查找和阅读设置。选中文字会显示格式工具；只有光标时，可从「⋯ → 正文格式」或按 Option+F10 打开。标题栏加号新建文档，文件夹按钮打开文件。点击顶部标签切换文档，点 × 关闭。点击当前标签可查看保存位置、在 Finder 中显示文件，或点击名称在原文件夹中改名。同一文件在原文件夹中被其他应用改名后，标签会跟随更新。「文件 → 最近文档」可重开文件，「⋯ → 恢复草稿」可找回本地草稿。
+标题栏的「⋯」可打开源码、文档详情、查找和阅读设置。选中文字会显示格式工具；只有光标时，可从「⋯ → 正文格式」或按 Option+F10 打开。标题栏加号新建文档，文件夹按钮打开文件。点击顶部标签切换文档，点 × 关闭。点击当前标签可查看保存位置、在 Finder 中显示文件，或点击名称在原文件夹中改名。同一文件在原文件夹中被其他应用改名后，标签会跟随更新。把文件移到同一磁盘的另一个受支持文件夹后，可点「定位文件…」选择原文件，继续在当前标签写作。「文件 → 最近文档」可重开文件，「⋯ → 恢复草稿」可找回本地草稿。
 
 在普通段落开头输入 `#` 后按空格可创建一级标题；也可使用工具栏选择标题。
 支持的列表/引用内，Enter 创建下一项/段，Backspace 合并；引用或代码块可用 `⌘Enter`

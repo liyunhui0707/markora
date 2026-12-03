@@ -85,8 +85,13 @@ function createLocalImages({projectSource, validateRaster}) {
     roots.delete(document);
     if(source&&!recovery&&roots.has(source))roots.set(document,roots.get(source));
   }
+  function relocate(document,filePath) {
+    roots.delete(document);
+    const anchor=captureImageRoot(filePath);
+    if(anchor)roots.set(document,anchor);
+  }
   function open(document) {
-    attach(document);const anchor=captureImageRoot(document.filePath);if(anchor)roots.set(document,anchor);
+    attach(document);relocate(document,document.filePath);
     const names = refs(document); if (names.length > MAX_IMAGES) return;
     for (const name of names) {
       try { const a = verified(readImageFile(path.join(path.dirname(document.filePath),name)));
@@ -135,6 +140,6 @@ function createLocalImages({projectSource, validateRaster}) {
     const a = documents.get(document)?.get(name); if (!a) fail('image-preview-unavailable');
     return `data:${a.mime};base64,${a.bytes.toString('base64')}`;
   }
-  return {attach,open,importFile,importReference,importBytes,validateChange,attachments,preview};
+  return {attach,open,relocate,importFile,importReference,importBytes,validateChange,attachments,preview};
 }
 module.exports = {MAX_IMAGE,MAX_IMAGES,managedName,imageAsset,decodeAttachments,readImageFile,createLocalImages};
