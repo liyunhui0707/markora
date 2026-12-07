@@ -38,7 +38,9 @@ test('invalid replacement, stale projection, oversized and split-surrogate range
 });
 test('capacity and Markdown structural effects are checked on the complete candidate',()=>{
  assert.equal(plan('a'.repeat(524280),'aaa','x'.repeat(4096)).ok,false);
- const r=plan('alpha **alpha**','alpha','');assert.equal(r.ok,false);
+ assert.equal(plan('alpha# Heading','alpha','').ok,false);
+ // The exact remaining separator now has a visible source-mapped paragraph.
+ assert.equal(plan('alpha **alpha**','alpha','').source,' ');
 });
 
 test('cross-format replacements inherit the first selected text style and preserve outside destinations',()=>{

@@ -229,6 +229,7 @@ test('markora quality workflow: semantic preview, heading range, quiet status, s
   await clickWorkspaceControl(page,'format-undo');await expect.poll(async()=>(await snap()).source).toBe(source);
   await expect(page.locator('#document-outline')).toBeHidden();
   await expect(page.locator('#session-filter')).toBeHidden();
+  await page.keyboard.press('Escape'); // Dismiss the format tools opened for Undo.
   await expect(page.locator('#writing-toolbar')).toBeHidden();
   const canvas = await page.locator('#document-scroll').boundingBox();
   await page.screenshot({path:info.outputPath('writing-workspace.png')});
@@ -238,7 +239,7 @@ test('markora quality workflow: semantic preview, heading range, quiet status, s
   const {projectSource,mapTextEdit}=await import('../lib/document-source-map.mjs');const p=projectSource(source),a=p.spans.find(s=>s.bold),b=p.spans.find(s=>s.italic),from=a.from+1,to=b.to-1;
   const mapped=mapTextEdit(source,{from,to,insert:'中文😀'});expect(mapped.ok).toBe(true);
   await page.evaluate(({from,to})=>{const v=document.querySelector('#editor .tiptap').editor.view;v.focus();v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc,from,to)));},{from,to});
-  await expect(page.locator('#format-bold')).toBeVisible();
+  await expect(page.locator('#writing-toolbar')).toBeHidden();
   expect(await page.locator('#document-scroll').boundingBox()).toEqual(canvas);
   await page.keyboard.insertText('中文😀');await idle();expect((await snap()).source).toBe(mapped.source);await expect(page).toHaveTitle(beforeTitle);
   await clickWorkspaceControl(page,'format-undo');await expect.poll(async()=>(await snap()).source).toBe(source);await clickWorkspaceControl(page,'format-redo');await expect.poll(async()=>(await snap()).source).toBe(mapped.source);

@@ -11,7 +11,7 @@ import {projectWrappedQuote} from './document-prefixed-paragraph.mjs';
 // Literal punctuation is safe only in exact parser text leaves; decoded escapes,
 // HTML/other node kinds and full projected-document changes stay protected.
 import {projectArticle,mapArticleRange} from './document-article-source.mjs';
-import {mapProseRange} from './document-prose-range.mjs';
+import {mapProseRange,replaceWholeProse} from './document-prose-range.mjs';
 import {mapStructuredRange} from './document-structured-range.mjs';
 import {projectInlineParts} from './document-inline-tree.mjs';
 import {mapSoftRange} from './document-soft-edit.mjs';
@@ -103,25 +103,49 @@ export function projectSource(source, spliceHint) {
     return [from, boundary?.index ?? source.length];
   }
   // Editing positions point into actual newline bytes between Markdown blocks.
-  function emptyParagraph(at) {
-    spans.push({ text: '', sourceFrom: at, sourceTo: at, bold: false,
-      from: position + 1, to: position + 1, blockIndex: content.length, childIndex: 0 });
-    blocks.push({from:position,to:position+2,sourceFrom:at,sourceTo:at});
-    content.push({ type: 'paragraph', content: [] }); position += 2;
+  function whitespaceParagraph(at, text = '') {
+    spans.push({ text, sourceFrom: at, sourceTo: at + text.length, bold: false,
+      from: position + 1, to: position + 1 + text.length, blockIndex: content.length, childIndex: 0 });
+    blocks.push({from:position,to:position+2+text.length,sourceFrom:at,sourceTo:at+text.length});
+    content.push({ type: 'paragraph', content: text ? [{type:'text', text}] : [] }); position += 2 + text.length;
   }
   function blankSlots(end, trailing = false) {
-    const gap = lines(source.slice(previousEnd,end));
-    const leading = !content.length && !fm;
-    const pairs = Math.floor(gap.length / 2);
-    // Leave oversized whitespace runs bounded. The full projection and inverse
-    // checks still reject edits that would lose an unrepresented cursor slot.
-    const count = Math.min(32, pairs - (leading || trailing ? 0 : 1));
-    let at = previousEnd;
-    for (let i = 0; i < count; i++) {
-      if (leading) emptyParagraph(at);
-      at += gap[2*i].length + gap[2*i+1].length;
-      if (!leading) emptyParagraph(at);
+    const raw = source.slice(previousEnd,end);
+    if (!raw || /[^ \r\n]/.test(raw)) return;
+    // An all-padding file with adjacent space-only lines has no distinct
+    // paragraph target. Keep its original source-only treatment.
+    if (trailing && !content.length && / (?:\r\n|[\r\n]) /.test(raw)) return;
+    // Each entry locates a physical line, including CRLF as a single break.
+    const starts = [0];
+    for (const match of raw.matchAll(/\r\n|[\r\n]/g)) starts.push(match.index + match[0].length);
+    let budget = 32, firstLine = 0;
+    function appendEmptySlots(lastLine, final) {
+      const leading = !content.length && !fm;
+      const count = Math.min(budget, Math.floor((lastLine-firstLine)/2) - (leading || final ? 0 : 1));
+      for (let i=0; i<count; i++) {
+        whitespaceParagraph(previousEnd + starts[firstLine + 2*(leading ? i : i+1)]);
+        budget--;
+      }
     }
+    // CommonMark omits whitespace-only lines. A short literal Space on its
+    // own paragraph line needs a text span so the next keystroke follows it.
+    // Spaces on intervening separator lines and indentation stay untouched.
+    if (raw.includes(' ')) {
+      const last = starts.length-1;
+      for (let i=0; i<=last && budget; i++) {
+        const at = starts[i];
+        if (raw[at] !== ' ' || (i-firstLine < 2 && previousEnd+at !== 0)
+            || (last-i < 2 && !trailing)) continue;
+        let length=0;
+        while (raw[at+length] === ' ') length++;
+        if (length > 3) continue;
+        appendEmptySlots(i,false);
+        if (!budget) return;
+        whitespaceParagraph(previousEnd+at,raw.slice(at,at+length)); budget--;
+        firstLine=i;
+      }
+    }
+    appendEmptySlots(starts.length-1,trailing);
   }
   function opaque(text,start) {
     if (!text) return;
@@ -268,11 +292,9 @@ export function projectSource(source, spliceHint) {
     blocks.push({from:position,to:position+offset+2,sourceFrom:start,sourceTo:end});
     content.push(block); position += offset + 2;
   }
-  if (!content.length) {
-    if (source === '' || lines(source).length) emptyParagraph(0);
-    else content.push({ type: 'paragraph', content: [] });
-  }
+  if (!content.length && (source === '' || lines(source).length)) whitespaceParagraph(0);
   blankSlots(source.length,true);
+  if (!content.length) content.push({ type: 'paragraph', content: [] });
   return { doc: { type: 'doc', content }, spans, blocks, ...(extended.length?{extended}:{}), ...(regions.length?{regions}:{}) };
 }
 
@@ -426,6 +448,10 @@ function mapTextEditCore(source, change, leaf, paragraphSeparator, beforeProject
 function textEditResult(source,change,leaf=null,paragraphSeparator=null){
  let before;
  const result=mapTextEditCore(source,change,leaf,paragraphSeparator,()=>before??=projectSource(source));
+ if (!result.ok && before && leaf === null && paragraphSeparator === null && change.from < change.to
+     && (change.insert === '' || change.insert === ' ')) {
+   return {result:replaceWholeProse(source,before,change,projectSource) || result,before};
+ }
  if(result.ok||!before||leaf!==null||paragraphSeparator!==null||!change||change.from!==change.to||typeof change.insert!=='string'||!/^ +$/.test(change.insert))return {result,before};
  return {result:mapBoundarySpace(source,before,change,projectSource)||result,before};
 }

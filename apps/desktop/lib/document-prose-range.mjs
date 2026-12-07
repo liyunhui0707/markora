@@ -1,5 +1,6 @@
 import {renderArticleParts,articleNodes,splitArticleParts} from './document-article-source.mjs';
 import {inlineFrames} from './document-inline-tree.mjs';
+import {equalProjection} from './document-projection-equal.mjs';
 import sourceEdits from './document-source-edit.js';
 const reject=()=>({ok:false,code:'unsafe-source-range'});
 const paragraph=parts=>({type:'paragraph',content:articleNodes(parts)});
@@ -72,4 +73,51 @@ export function mapProseRange(source,p,{from,to,insert},project){
  if(!patch.ok||patch.change.to-patch.change.from>4096||patch.change.insert.length>4096)return reject();
  const projection=project(next);if(JSON.stringify(canonical(expected))!==JSON.stringify(canonical(projection.doc)))return reject();
  return {ok:true,source:next,projection,change:patch.change,inverseSource:patch.inverse,structural:true,selection:{from:from+insert.length,to:from+insert.length}};
+}
+
+// Erasing all text can join two whitespace gaps. The number of editable
+// Markdown blank lines in the joined gap need not match PM's one empty node.
+export function replaceWholeProse(source, p, {from, to, insert}, project) {
+  if (from >= to || (insert !== '' && insert !== ' ')) return null;
+  const first = p.blocks.findIndex(b => b?.from + 1 === from);
+  const last = p.blocks.findIndex(b => b?.to - 1 === to);
+  if (first < 0 || last < first || last - first >= 32) return null;
+  const a = p.blocks[first].sourceFrom, b = p.blocks[last].sourceTo;
+  if (b <= a || b - a > 4096) return null;
+  for (let i = first; i <= last; i++) {
+    const block = p.blocks[i];
+    if (!block || p.doc.content[i].type !== 'paragraph' || !proseParts(source,p,i)) return null;
+    if (i > first && /[^ \t\r\n]/.test(source.slice(p.blocks[i-1].sourceTo, block.sourceFrom))) return null;
+  }
+  const next = source.slice(0,a) + insert + source.slice(b), projection = project(next);
+  // Neighbouring empty slots belong to the same physical gap. Only these
+  // slots may regroup; all other blocks must still match, including markup.
+  const empty = node => node?.type === 'paragraph' && node.content?.length === 0;
+  let start = first, end = last + 1;
+  while (start > 0 && empty(p.doc.content[start-1])) start--;
+  while (end < p.blocks.length && empty(p.doc.content[end])) end++;
+  const count = projection.doc.content.length - (p.doc.content.length - (end-start));
+  if (count < 0 || count > 65) return null;
+  const expected = {...p.doc, content:p.doc.content.slice()};
+  const slots = [];
+  let cursor = null, closest = Infinity;
+  for (let i=start; i<start+count; i++) {
+    const block = projection.blocks[i];
+    if (!block) return null;
+    const ownsSpace = insert === ' ' && block.sourceFrom === a && block.sourceTo === a+1;
+    slots.push({type:'paragraph', content:ownsSpace ? [{type:'text',text:' '}] : []});
+    const distance = Math.abs(block.sourceFrom-a);
+    if (ownsSpace || (!insert && distance < closest)) {
+      closest=distance; cursor=block.from+1+(ownsSpace ? 1 : 0);
+    }
+  }
+  if (insert && cursor === null) return null;
+  expected.content.splice(start,end-start,...slots);
+  if (!equalProjection(expected,projection.doc)) return null;
+  // With no surviving blank slot, resolve to the next available text cursor.
+  cursor ??= p.blocks[start].from;
+  return {ok:true, source:next, projection, change:{from:a,to:b,insert},
+    inverseSource:{from:a,to:a+insert.length,insert:source.slice(a,b)}, structural:true,
+    paragraphRange:{from:p.blocks[start].from,to:p.blocks[end-1].to,first:start,count},
+    selection:{from:cursor,to:cursor}};
 }

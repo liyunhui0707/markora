@@ -1,3 +1,4 @@
+import { mapTransactionTextEdit } from './document-source-map.mjs';
 import { TextSelection } from '@tiptap/pm/state';
 
 // On long articles a native DOM edit followed by PM's mutation reconciliation
@@ -56,8 +57,12 @@ export function replaceParagraphRangeInput(view, event, { state, blocked = false
   const crossItemParagraph=inItem&&selection.$from.depth===selection.$to.depth
     &&selection.$from.node(selection.$from.depth-1)===selection.$to.node(selection.$to.depth-1)
     &&selection.$to.parent.type.name==='paragraph'&&!selection.$from.sameParent(selection.$to);
-  if (keyDelete && !crossItems && !crossProse && !crossQuote && !crossItemParagraph) return false;
-  if (selection.$from.sameParent(selection.$to)
+  const insert = event.inputType === 'insertText' ? event.data : '';
+  const wholeProse = (insert === '' || insert === ' ') && selection.$from.depth === 1 && selection.$to.depth === 1
+    && selection.$from.parent.type.name === 'paragraph' && selection.$to.parent.type.name === 'paragraph'
+    && selection.$from.parentOffset === 0 && selection.$to.parentOffset === selection.$to.parent.content.size;
+  if (keyDelete && !wholeProse && !crossItems && !crossProse && !crossQuote && !crossItemParagraph) return false;
+  if (!wholeProse && selection.$from.sameParent(selection.$to)
       && (!['paragraph','heading'].includes(selection.$from.parent.type.name)
         || (!inItem && !selection.$from.parent.content.content.some(n => n.marks.some(m => ['bold','italic','code','link'].includes(m.type.name)))))) return false;
   if (event.inputType === 'insertText' && (typeof event.data !== 'string' || !event.data)) return false;
@@ -81,6 +86,19 @@ export function replaceParagraphRangeInput(view, event, { state, blocked = false
           || view.posAtDOM(targets[0].endContainer, targets[0].endOffset) !== selection.to))) return rejectTarget();
   } catch { return matched ? rejectTarget() : false; }
   event.preventDefault();
+  if (wholeProse) {
+    const edit = {from:selection.from,to:selection.to,insert};
+    const mapped = mapTransactionTextEdit(state.source,edit);
+    if (mapped.ok && mapped.paragraphRange) {
+      const {from,to,first,count} = mapped.paragraphRange;
+      const nodes = mapped.projection.doc.content.slice(first,first+count)
+        .map(node => view.state.schema.nodeFromJSON(node));
+      const tr = view.state.tr.replaceWith(from,to,nodes);
+      tr.setSelection(TextSelection.near(tr.doc.resolve(mapped.selection.from))).setStoredMarks(null);
+      view.dispatch(tr.setMeta('whole-prose-edit',edit).scrollIntoView());
+      return true;
+    }
+  }
   // PM deleteSelection may expand a whole-list selection into a paragraph. Keep
   // this operation exactly inside the selected item text, with one surviving item.
   const tr = (crossItems||crossQuote||crossItemParagraph) && event.inputType !== 'insertText'
