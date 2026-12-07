@@ -63,7 +63,7 @@ test('formatted prose range workflow: native replacement, plain paste, joins, hi
  finally{await stop();const archived=fixture.archive({quiescent:!app});await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed,root,archived,exits,errors,network,physicalIME:'NOT TESTED',dialogs:'controlled',hiddenNativeWindow:process.env.DOCUMENT_PROSE_RANGE_HIDDEN==='1'},null,2));}
 });
 
-test('whole Chinese paragraph selection supports Delete and Space with exact autosave and undo',async({},info)=>{
+test('formatted prose range workflow: whole Chinese paragraph selection supports Delete and Space with exact autosave and undo',async({},info)=>{
  test.setTimeout(120000);
  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-prose-')));
  await fs.mkdir(info.outputDir,{recursive:true});

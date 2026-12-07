@@ -22,7 +22,7 @@ function atLeast(actual, minimum) {
 
 test('renderer dependency policy keeps Mermaid and DOMPurify on patched releases', () => {
   assert.equal(packageJson.dependencies.mermaid, '^11.17.0');
-  assert.equal(packageJson.overrides.dompurify, '3.4.17');
+  assert.equal(packageJson.overrides.dompurify, '3.5.1');
 
   const rootLock = packageLock.packages[''];
   assert.equal(rootLock.version, packageJson.version, 'lockfile app version follows package.json');
@@ -36,7 +36,7 @@ test('renderer dependency policy keeps Mermaid and DOMPurify on patched releases
     .map(([, metadata]) => metadata.version);
   assert.ok(dompurifyCopies.length > 0, 'DOMPurify is present in the lockfile');
   assert.ok(
-    dompurifyCopies.every((version) => atLeast(version, '3.4.17')),
+    dompurifyCopies.every((version) => atLeast(version, '3.5.1')),
     `all DOMPurify copies are patched: ${dompurifyCopies.join(', ')}`,
   );
 });
