@@ -86,7 +86,10 @@ test('formatted prose range workflow: whole Chinese paragraph selection supports
   await page.locator('#empty-open').click();
   const editor=page.locator('#editor .tiptap');
   async function select(first,last,reverse){
-   await editor.locator('p').filter({hasText:first}).click();
+   const paragraph=editor.locator('p').filter({hasText:first});
+   await paragraph.click();
+   await editor.focus();
+   await settleNativeCaret(paragraph);
    const positions=await editor.evaluate((root,{first,last,reverse})=>{
     const rows=Array.from(root.querySelectorAll(':scope > p'));
     const start=rows.find(p=>p.textContent.includes(first)).firstChild;
