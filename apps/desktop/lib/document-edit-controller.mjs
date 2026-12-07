@@ -7,6 +7,14 @@ import {matchesPMProjection} from './document-pm-projection.mjs';
 
 function transactionEdit(source, tr) {
   if (!tr.docChanged || tr.steps.length !== 1) return null;
+  const range = tr.getMeta('whole-prose-edit');
+  if (range) {
+    if (range.from >= range.to || (range.insert !== '' && range.insert !== ' ')) return null;
+    const mapped = mapTransactionTextEdit(source,range), schema = tr.doc.type.schema;
+    if (!mapped.ok || !mapped.paragraphRange || !matchesPMProjection(tr.before,mapped.beforeDoc,schema)
+        || !matchesPMProjection(tr.doc,mapped.projection.doc,schema)) return null;
+    return {edit:range, source:mapped.source, structural:true};
+  }
   const shortcut=tr.getMeta('document-block-shortcut');
   if(shortcut) {
     if(!['inline-close','inline-after','autolink-input','table-paste','table-add-row','table-before','table-exit','toggle-task','task-shortcut','indent-list','outdent-list','block-shortcut','fence-shortcut','split-quote','join-quote','exit-block','paragraph','split-heading','split-list','join-list','list-paragraph','split-paragraph','join-paragraph'].includes(shortcut.action)) return null;

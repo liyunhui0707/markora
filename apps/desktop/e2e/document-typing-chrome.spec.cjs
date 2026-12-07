@@ -81,7 +81,12 @@ for(const chapters of [0,700]) test(`typing chrome stays steady with ${chapters}
       await page.keyboard.press('Escape');
       await expect(page.locator('#writing-toolbar')).toBeHidden();
       await page.keyboard.press('Shift+ArrowLeft');
-      await expect(page.locator('#writing-toolbar')).toBeVisible();
+      await expect.poll(()=>body.evaluate(el=>el.editor.state.selection.empty)).toBe(false);
+      await expect(page.locator('#writing-toolbar')).toBeHidden();
+      await page.keyboard.press('Alt+F10');
+      await expect(page.locator('#format-bold')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#writing-toolbar')).toBeHidden();
     }
   }finally{await app.close();}
 });

@@ -15226,6 +15226,54 @@
     if (JSON.stringify(canonical(expected)) !== JSON.stringify(canonical(projection.doc))) return reject4();
     return { ok: true, source: next, projection, change: patch2.change, inverseSource: patch2.inverse, structural: true, selection: { from: from2 + insert2.length, to: from2 + insert2.length } };
   }
+  function replaceWholeProse(source, p, { from: from2, to, insert: insert2 }, project) {
+    if (from2 >= to || insert2 !== "" && insert2 !== " ") return null;
+    const first2 = p.blocks.findIndex((b2) => b2?.from + 1 === from2);
+    const last = p.blocks.findIndex((b2) => b2?.to - 1 === to);
+    if (first2 < 0 || last < first2 || last - first2 >= 32) return null;
+    const a = p.blocks[first2].sourceFrom, b = p.blocks[last].sourceTo;
+    if (b <= a || b - a > 4096) return null;
+    for (let i = first2; i <= last; i++) {
+      const block = p.blocks[i];
+      if (!block || p.doc.content[i].type !== "paragraph" || !proseParts(source, p, i)) return null;
+      if (i > first2 && /[^ \t\r\n]/.test(source.slice(p.blocks[i - 1].sourceTo, block.sourceFrom))) return null;
+    }
+    const next = source.slice(0, a) + insert2 + source.slice(b), projection = project(next);
+    const empty5 = (node2) => node2?.type === "paragraph" && node2.content?.length === 0;
+    let start = first2, end = last + 1;
+    while (start > 0 && empty5(p.doc.content[start - 1])) start--;
+    while (end < p.blocks.length && empty5(p.doc.content[end])) end++;
+    const count2 = projection.doc.content.length - (p.doc.content.length - (end - start));
+    if (count2 < 0 || count2 > 65) return null;
+    const expected = { ...p.doc, content: p.doc.content.slice() };
+    const slots = [];
+    let cursor = null, closest = Infinity;
+    for (let i = start; i < start + count2; i++) {
+      const block = projection.blocks[i];
+      if (!block) return null;
+      const ownsSpace = insert2 === " " && block.sourceFrom === a && block.sourceTo === a + 1;
+      slots.push({ type: "paragraph", content: ownsSpace ? [{ type: "text", text: " " }] : [] });
+      const distance = Math.abs(block.sourceFrom - a);
+      if (ownsSpace || !insert2 && distance < closest) {
+        closest = distance;
+        cursor = block.from + 1 + (ownsSpace ? 1 : 0);
+      }
+    }
+    if (insert2 && cursor === null) return null;
+    expected.content.splice(start, end - start, ...slots);
+    if (!equalProjection(expected, projection.doc)) return null;
+    cursor ??= p.blocks[start].from;
+    return {
+      ok: true,
+      source: next,
+      projection,
+      change: { from: a, to: b, insert: insert2 },
+      inverseSource: { from: a, to: a + insert2.length, insert: source.slice(a, b) },
+      structural: true,
+      paragraphRange: { from: p.blocks[start].from, to: p.blocks[end - 1].to, first: start, count: count2 },
+      selection: { from: cursor, to: cursor }
+    };
+  }
 
   // lib/document-boundary-space.mjs
   var import_document_source_edit2 = __toESM(require_document_source_edit(), 1);
@@ -16136,32 +16184,52 @@
       }
       return [from2, boundary?.index ?? source.length];
     }
-    function emptyParagraph(at) {
+    function whitespaceParagraph(at, text5 = "") {
       spans.push({
-        text: "",
+        text: text5,
         sourceFrom: at,
-        sourceTo: at,
+        sourceTo: at + text5.length,
         bold: false,
         from: position2 + 1,
-        to: position2 + 1,
+        to: position2 + 1 + text5.length,
         blockIndex: content5.length,
         childIndex: 0
       });
-      blocks.push({ from: position2, to: position2 + 2, sourceFrom: at, sourceTo: at });
-      content5.push({ type: "paragraph", content: [] });
-      position2 += 2;
+      blocks.push({ from: position2, to: position2 + 2 + text5.length, sourceFrom: at, sourceTo: at + text5.length });
+      content5.push({ type: "paragraph", content: text5 ? [{ type: "text", text: text5 }] : [] });
+      position2 += 2 + text5.length;
     }
     function blankSlots(end, trailing = false) {
-      const gap = lines(source.slice(previousEnd, end));
-      const leading = !content5.length && !fm;
-      const pairs = Math.floor(gap.length / 2);
-      const count2 = Math.min(32, pairs - (leading || trailing ? 0 : 1));
-      let at = previousEnd;
-      for (let i = 0; i < count2; i++) {
-        if (leading) emptyParagraph(at);
-        at += gap[2 * i].length + gap[2 * i + 1].length;
-        if (!leading) emptyParagraph(at);
+      const raw = source.slice(previousEnd, end);
+      if (!raw || /[^ \r\n]/.test(raw)) return;
+      if (trailing && !content5.length && / (?:\r\n|[\r\n]) /.test(raw)) return;
+      const starts = [0];
+      for (const match of raw.matchAll(/\r\n|[\r\n]/g)) starts.push(match.index + match[0].length);
+      let budget = 32, firstLine = 0;
+      function appendEmptySlots(lastLine, final) {
+        const leading = !content5.length && !fm;
+        const count2 = Math.min(budget, Math.floor((lastLine - firstLine) / 2) - (leading || final ? 0 : 1));
+        for (let i = 0; i < count2; i++) {
+          whitespaceParagraph(previousEnd + starts[firstLine + 2 * (leading ? i : i + 1)]);
+          budget--;
+        }
       }
+      if (raw.includes(" ")) {
+        const last = starts.length - 1;
+        for (let i = 0; i <= last && budget; i++) {
+          const at = starts[i];
+          if (raw[at] !== " " || i - firstLine < 2 && previousEnd + at !== 0 || last - i < 2 && !trailing) continue;
+          let length = 0;
+          while (raw[at + length] === " ") length++;
+          if (length > 3) continue;
+          appendEmptySlots(i, false);
+          if (!budget) return;
+          whitespaceParagraph(previousEnd + at, raw.slice(at, at + length));
+          budget--;
+          firstLine = i;
+        }
+      }
+      appendEmptySlots(starts.length - 1, trailing);
     }
     function opaque(text5, start) {
       if (!text5) return;
@@ -16352,11 +16420,9 @@
       content5.push(block);
       position2 += offset + 2;
     }
-    if (!content5.length) {
-      if (source === "" || lines(source).length) emptyParagraph(0);
-      else content5.push({ type: "paragraph", content: [] });
-    }
+    if (!content5.length && (source === "" || lines(source).length)) whitespaceParagraph(0);
     blankSlots(source.length, true);
+    if (!content5.length) content5.push({ type: "paragraph", content: [] });
     return { doc: { type: "doc", content: content5 }, spans, blocks, ...extended2.length ? { extended: extended2 } : {}, ...regions.length ? { regions } : {} };
   }
   function paragraphEdit(source, projection, change, verify2 = true, paragraphSeparator = null) {
@@ -16534,6 +16600,9 @@
   function textEditResult(source, change, leaf = null, paragraphSeparator = null) {
     let before;
     const result = mapTextEditCore(source, change, leaf, paragraphSeparator, () => before ??= projectSource(source));
+    if (!result.ok && before && leaf === null && paragraphSeparator === null && change.from < change.to && (change.insert === "" || change.insert === " ")) {
+      return { result: replaceWholeProse(source, before, change, projectSource) || result, before };
+    }
     if (result.ok || !before || leaf !== null || paragraphSeparator !== null || !change || change.from !== change.to || typeof change.insert !== "string" || !/^ +$/.test(change.insert)) return { result, before };
     return { result: mapBoundarySpace(source, before, change, projectSource) || result, before };
   }
@@ -54786,7 +54855,7 @@
         session = s?.confirmed.sessionId;
       }
       toolbar.hidden = !s || s.confirmed.readOnly || s.confirmed.temporary !== true;
-      toolbar.setAttribute("data-contextual", String(manual || !!editor2 && !editor2.state.selection.empty && !s?.composing && !editor2.view?.composing));
+      toolbar.setAttribute("data-contextual", String(manual));
       const busy = !!blocked();
       selector.disabled = busy;
       for (const mark2 of ["bold", "italic", "code"]) byId2("format-" + mark2).disabled = busy || !editor2 || editor2.state.selection.empty || editor2.state.selection.node?.type.name === "documentImage" || editor2.state.selection.$from.parent.type.name === "codeBlock";
@@ -66271,6 +66340,13 @@ SHA-256: ${last.sha256}` : "";
   var { MAX_SOURCE_UNITS: MAX_SOURCE_UNITS12 } = import_document_capacity20.default;
   function transactionEdit(source, tr2) {
     if (!tr2.docChanged || tr2.steps.length !== 1) return null;
+    const range = tr2.getMeta("whole-prose-edit");
+    if (range) {
+      if (range.from >= range.to || range.insert !== "" && range.insert !== " ") return null;
+      const mapped2 = mapTransactionTextEdit(source, range), schema2 = tr2.doc.type.schema;
+      if (!mapped2.ok || !mapped2.paragraphRange || !matchesPMProjection(tr2.before, mapped2.beforeDoc, schema2) || !matchesPMProjection(tr2.doc, mapped2.projection.doc, schema2)) return null;
+      return { edit: range, source: mapped2.source, structural: true };
+    }
     const shortcut = tr2.getMeta("document-block-shortcut");
     if (shortcut) {
       if (!["inline-close", "inline-after", "autolink-input", "table-paste", "table-add-row", "table-before", "table-exit", "toggle-task", "task-shortcut", "indent-list", "outdent-list", "block-shortcut", "fence-shortcut", "split-quote", "join-quote", "exit-block", "paragraph", "split-heading", "split-list", "join-list", "list-paragraph", "split-paragraph", "join-paragraph"].includes(shortcut.action)) return null;
@@ -66928,8 +67004,10 @@ SHA-256: ${last.sha256}` : "";
     const crossProse = selection.$from.depth === 1 && selection.$to.depth === 1 && ["paragraph", "heading"].includes(selection.$from.parent.type.name) && ["paragraph", "heading"].includes(selection.$to.parent.type.name) && !selection.$from.sameParent(selection.$to);
     const crossQuote = selection.$from.depth > 1 && selection.$from.depth === selection.$to.depth && selection.$from.node(selection.$from.depth - 1) === selection.$to.node(selection.$to.depth - 1) && selection.$from.node(selection.$from.depth - 1).type.name === "blockquote" && !selection.$from.sameParent(selection.$to);
     const crossItemParagraph = inItem && selection.$from.depth === selection.$to.depth && selection.$from.node(selection.$from.depth - 1) === selection.$to.node(selection.$to.depth - 1) && selection.$to.parent.type.name === "paragraph" && !selection.$from.sameParent(selection.$to);
-    if (keyDelete && !crossItems && !crossProse && !crossQuote && !crossItemParagraph) return false;
-    if (selection.$from.sameParent(selection.$to) && (!["paragraph", "heading"].includes(selection.$from.parent.type.name) || !inItem && !selection.$from.parent.content.content.some((n) => n.marks.some((m) => ["bold", "italic", "code", "link"].includes(m.type.name))))) return false;
+    const insert2 = event.inputType === "insertText" ? event.data : "";
+    const wholeProse = (insert2 === "" || insert2 === " ") && selection.$from.depth === 1 && selection.$to.depth === 1 && selection.$from.parent.type.name === "paragraph" && selection.$to.parent.type.name === "paragraph" && selection.$from.parentOffset === 0 && selection.$to.parentOffset === selection.$to.parent.content.size;
+    if (keyDelete && !wholeProse && !crossItems && !crossProse && !crossQuote && !crossItemParagraph) return false;
+    if (!wholeProse && selection.$from.sameParent(selection.$to) && (!["paragraph", "heading"].includes(selection.$from.parent.type.name) || !inItem && !selection.$from.parent.content.content.some((n) => n.marks.some((m) => ["bold", "italic", "code", "link"].includes(m.type.name))))) return false;
     if (event.inputType === "insertText" && (typeof event.data !== "string" || !event.data)) return false;
     const rejectTarget = () => {
       event.preventDefault();
@@ -66949,6 +67027,18 @@ SHA-256: ${last.sha256}` : "";
       return matched ? rejectTarget() : false;
     }
     event.preventDefault();
+    if (wholeProse) {
+      const edit = { from: selection.from, to: selection.to, insert: insert2 };
+      const mapped = mapTransactionTextEdit(state.source, edit);
+      if (mapped.ok && mapped.paragraphRange) {
+        const { from: from2, to, first: first2, count: count2 } = mapped.paragraphRange;
+        const nodes2 = mapped.projection.doc.content.slice(first2, first2 + count2).map((node2) => view.state.schema.nodeFromJSON(node2));
+        const tr3 = view.state.tr.replaceWith(from2, to, nodes2);
+        tr3.setSelection(TextSelection.near(tr3.doc.resolve(mapped.selection.from))).setStoredMarks(null);
+        view.dispatch(tr3.setMeta("whole-prose-edit", edit).scrollIntoView());
+        return true;
+      }
+    }
     const tr2 = (crossItems || crossQuote || crossItemParagraph) && event.inputType !== "insertText" ? view.state.tr.delete(selection.from, selection.to).scrollIntoView() : view.state.tr.insertText(event.inputType === "insertText" ? event.data : "").scrollIntoView();
     view.dispatch(tr2);
     return true;

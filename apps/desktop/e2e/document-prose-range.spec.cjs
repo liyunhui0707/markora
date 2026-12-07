@@ -62,3 +62,74 @@ test('formatted prose range workflow: native replacement, plain paste, joins, hi
  }catch(e){if(page)await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({expected,actual:await snap(),errors,status:await page.locator('#viewer-status').textContent()},null,2));throw e;}
  finally{await stop();const archived=fixture.archive({quiescent:!app});await fs.writeFile(info.outputPath('evidence.json'),JSON.stringify({passed,root,archived,exits,errors,network,physicalIME:'NOT TESTED',dialogs:'controlled',hiddenNativeWindow:process.env.DOCUMENT_PROSE_RANGE_HIDDEN==='1'},null,2));}
 });
+
+test('formatted prose range workflow: whole Chinese paragraph selection supports Delete and Space with exact autosave and undo',async({},info)=>{
+ test.setTimeout(120000);
+ const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-prose-')));
+ await fs.mkdir(info.outputDir,{recursive:true});
+ const fixture=createSaveFolderFixture(info.outputDir);
+ const original=path.join(fixture.dir,'范围测试.md');
+ const rich='这是示例段落。请从**示例位置 00:00** 开始，然后再读下一行。';
+ const items=['3、甲。','4、乙。','5、丙。'], gap='\n\n\n';
+ const source='# 试听\n\n2、前段。'+gap+items.join(gap)+gap+'7、留在原位。'+'\n'.repeat(8)+rich+'\n\n下一段**保留加粗**。';
+ await fs.writeFile(original,source,{flag:'wx',mode:0o600});
+ let app;
+ try{
+  app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,
+   args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-writing-open',
+    '--document-automatic-files','--document-drafts-test-root='+path.join(root,'drafts'),
+    '--document-original-saves-test-root='+path.join(root,'versions')],cwd:root,chromiumSandbox:true,
+   env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin',LANG:'en_US.UTF-8',TMPDIR:os.tmpdir()}});
+  const page=await app.firstWindow();
+  await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},original);
+  await focusNativeWindow(app,page,false);
+  await page.locator('#empty-open').click();
+  const editor=page.locator('#editor .tiptap');
+  async function select(first,last,reverse){
+   await editor.locator('p').filter({hasText:first}).click();
+   const positions=await editor.evaluate((root,{first,last,reverse})=>{
+    const rows=Array.from(root.querySelectorAll(':scope > p'));
+    const start=rows.find(p=>p.textContent.includes(first)).firstChild;
+    const end=rows.find(p=>p.textContent.includes(last)).lastChild;
+    const s=getSelection();
+    if(reverse)s.setBaseAndExtent(end,end.length,start,0);else s.setBaseAndExtent(start,0,end,end.length);
+    return [root.editor.view.posAtDOM(start,0),root.editor.view.posAtDOM(end,end.length)];
+   },{first,last,reverse});
+   await expect.poll(()=>editor.evaluate(node=>[node.editor.state.selection.from,node.editor.state.selection.to])).toEqual(positions);
+  }
+  async function disk(expected){
+   await expect.poll(()=>fs.readFile(original,'utf8'),{timeout:15000}).toBe(expected);
+   await expect(page.locator('#viewer-status')).not.toContainText('暂不支持');
+  }
+  for(const scenario of [
+   {first:items[0],last:items[0],raw:items[0],key:'Backspace',insert:''},
+   {first:items[0],last:items[2],raw:items.join(gap),key:'Delete',insert:'',reverse:true},
+   {first:'这是示例',last:'下一行',raw:rich,key:'Space',insert:' '}
+  ]){
+   const {first,last,raw,key,insert,reverse}=scenario;
+   await select(first,last,reverse);
+   await expect(page.locator('#writing-toolbar')).toBeHidden();
+   if (key==='Space') {
+    const selectedText=await editor.evaluate(node=>node.editor.state.doc.textBetween(node.editor.state.selection.from,node.editor.state.selection.to));
+    await page.locator('#file-actions-toggle').click(); await page.locator('#show-format-tools').click();
+    await expect(page.locator('#format-bold')).toBeVisible();
+    await page.keyboard.press('Escape'); await expect(page.locator('#writing-toolbar')).toBeHidden();
+    await expect.poll(()=>page.evaluate(()=>getSelection().toString())).toBe(selectedText);
+   }
+   await page.keyboard.press(key);
+   const expected=source.replace(raw,insert);
+   await disk(expected);
+   if(key==='Space'){
+    await page.keyboard.insertText('继续');
+    await disk(source.replace(raw,' 继续'));
+    await page.keyboard.press('Meta+z'); await disk(expected);
+   }
+   await page.keyboard.press('Meta+z'); await disk(source);
+   await page.keyboard.press('Meta+Shift+z'); await disk(expected);
+   await page.keyboard.press('Meta+z'); await disk(source);
+  }
+ }finally{
+  if(app){await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close();}
+  fixture.archive({quiescent:true});
+ }
+});

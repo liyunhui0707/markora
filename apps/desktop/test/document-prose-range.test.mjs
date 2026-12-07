@@ -74,3 +74,33 @@ test('paragraph joins preserve unrelated delimiter spelling and distinguish lexi
   if(source.startsWith('[first]'))assert.equal(r.source,source.replace('\n\n',''));
  }
 });
+
+test('whole paragraphs can be erased or replaced with one literal Space across physical blank lines',()=>{
+ const middle='这是示例段落。请从**示例位置 00:00** 开始。';
+ for(const gap of ['\n\n','\n\n\n','\n \n','\n'.repeat(8),'\r\n\r\n']){
+  for(const body of [middle,'3、试听。'+gap+'4、继续。'+gap+'5、结束。']){
+   const left='# 时间表\n\n7、保留。'+gap, right=gap+'下段**原样保留**。';
+   const source=left+body+right, p=projectSource(source);
+   const a=p.blocks.find(b=>b?.sourceFrom===left.length && b.sourceTo>left.length);
+   const b=p.blocks.find(b=>b?.sourceTo===left.length+body.length && b.sourceFrom<b.sourceTo);
+   for(const insert of ['', ' ']){
+    const r=mapTextEdit(source,{from:a.from+1,to:b.to-1,insert});
+    assert(r.ok,JSON.stringify({gap,body,insert,r}));
+    assert.equal(r.source,left+insert+right);
+    if(r.inverseSource) inverse(r,source);
+    if(insert){
+     const span=r.projection.spans.find(s=>s.sourceFrom===left.length && s.text===' ');
+     assert.ok(span);
+     const typed=mapTextEdit(r.source,{from:span.to,to:span.to,insert:'续'});
+     assert.equal(typed.source,left+' 续'+right);
+    }
+   }
+  }
+ }
+});
+test('whole-paragraph deletion keeps hidden definitions, protected nodes and source limits',()=>{
+ for(const middle of ['[ref]: keep.md','<hr>','- item','X'.repeat(4100),Array(33).fill('短段').join('\n\n')]){
+  const source='首段\n\n'+middle+'\n\n尾段',p=projectSource(source);
+  for(const insert of ['', ' '])assert.equal(mapTextEdit(source,{from:1,to:p.blocks.at(-1).to-1,insert}).ok,false,middle.slice(0,40));
+ }
+});

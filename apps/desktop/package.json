@@ -1,6 +1,6 @@
 {
   "name": "markora-desktop",
-  "version": "0.92.0",
+  "version": "0.92.1",
   "description": "markora — a local Markdown editor for macOS",
   "main": "document-app-main.js",
   "scripts": {
@@ -99,7 +99,7 @@
     "unified": "^11.0.5"
   },
   "overrides": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "katex": "$katex"
   }
 }

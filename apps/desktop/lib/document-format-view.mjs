@@ -45,7 +45,7 @@ export function createFormatView({ byId, context, report }) {
     const {state:s,editor}=context();
     if(session!==s?.confirmed.sessionId){manual=false;session=s?.confirmed.sessionId;}
     toolbar.hidden=!s || s.confirmed.readOnly || s.confirmed.temporary!==true;
-    toolbar.setAttribute('data-contextual', String(manual || (!!editor && !editor.state.selection.empty && !s?.composing && !editor.view?.composing)));
+    toolbar.setAttribute('data-contextual', String(manual));
     const busy=!!blocked();selector.disabled=busy;for(const mark of ['bold','italic','code'])byId('format-'+mark).disabled=busy||!editor||editor.state.selection.empty||editor.state.selection.node?.type.name==='documentImage'||(editor.state.selection.$from.parent.type.name==='codeBlock');
     byId('format-undo').disabled=busy||!s?.confirmed.canUndo;byId('format-redo').disabled=busy||!s?.confirmed.canRedo;
     let value=editor?.state.selection.node?.type.name==='documentImage'?'image':'paragraph';
