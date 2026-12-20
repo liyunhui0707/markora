@@ -119,19 +119,29 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       if (authorizedBinding(event) !== binding) { service.close(opened.document); return failure('unauthorized-sender'); }
       if (recent && !recentFiles.matches(recent, opened.document)) { service.close(opened.document); return failure('recent-file-unavailable'); }
       if(openForWriting){
-        let retainedVersion=false;
-        for(const [id,s] of sessions)if(s.win===binding.win&&s.temporary&&service.getLinkedFile?.(s.document)?.filePath===service.getLinkedFile?.(opened.document)?.filePath){
-          if(service.matchesLinkedFile?.(s.document,opened.document) || s.automatic){
-            // In automatic mode the existing session owns its pending edits and conflicts.
-            // Renderer reconciliation runs after navigation at a settled input boundary.
-            try{recentFiles?.remember(opened.document);}catch{/* Navigation only. */}service.close(opened.document);return {ok:true,reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(id,s)};
-          }
+        const target=service.getLinkedFile(opened.document).filePath;
+        // A stopped conflict may coexist with an explicitly opened disk version.
+        // Prefer its live writer. Never rebase pending edits or revive a stopped save.
+        let retainedVersion=false, reuse=null, rank=0;
+        for(const [id,s] of sessions){
+          if(!s.temporary)continue;
+          const origin=service.getOriginalState(s.document);
+          if(origin?.filePath!==target)continue;
           retainedVersion=true;
+          if(s.win!==binding.win)continue;
+          const priority=service.matchesLinkedFile(s.document,opened.document)?3:
+            s.automatic?(origin.stopped?1:2):0;
+          if(priority>rank){rank=priority;reuse={id,s};}
+        }
+        if(reuse){
+          try{recentFiles?.remember(opened.document);}catch{/* Navigation only. */}
+          service.close(opened.document);
+          return {ok:true,reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(reuse.id,reuse.s)};
         }
         if(retainedVersion){service.close(opened.document);return failure('native-file-changed');}
         if(sessions.size>=8){service.close(opened.document);return failure('session-limit');}
         images?.open(opened.document);
-        const result=newTemporary(binding,{document:opened.document,label:path.basename(file),readOnly:true},()=>authorizedBinding(event)===binding,null,true);
+        const result=newTemporary(binding,{document:opened.document,label:path.basename(target),readOnly:true},()=>authorizedBinding(event)===binding,null,true);
         if(result.ok){try{recentFiles?.remember(opened.document);}catch{/* Navigation history never controls opening. */}service.close(opened.document);return {...result,openedForWriting:true,...(recent?{recentId:recent.id}:{})};}
         // A failed isolated/bound copy must not take away a readable original.
       }
@@ -396,6 +406,11 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       opened=service.openComparedFile(s.document,payload.comparisonToken,projectSource);
       if(!opened.ok)return failure(opened.code||'comparison-stale');
       if(authorizedBinding(event)!==binding||sessions.get(id)!==s)return failure('unknown-session');
+      const target=service.getLinkedFile(opened.document).filePath;
+      for(const other of sessions.values()){
+        const origin=service.getOriginalState(other.document);
+        if(origin?.filePath===target&&!origin.stopped)return failure('file-already-open');
+      }
       images?.open(opened.document);
       const result=newTemporary(binding,{document:opened.document,label:path.basename(opened.document.filePath)+' · 磁盘新版',readOnly:true},()=>authorizedBinding(event)===binding&&sessions.get(id)===s,null,true);
       if(result.ok){try{recentFiles?.remember(opened.document);}catch{/* Verified navigation is separate from writing. */}}

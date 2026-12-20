@@ -45,6 +45,15 @@ static BOOL sameReplacementAttributes(NSDictionary *old,NSDictionary *fresh){
   NSMutableDictionary *a=[old mutableCopy],*b=[fresh mutableCopy];
   [a removeObjectForKey:@"com.apple.provenance"];[b removeObjectForKey:@"com.apple.provenance"];return [a isEqual:b];
 }
+// NSURL can decompose an accented filename before coordination even starts.
+// Require the exact URL spelling we submitted AND the same POSIX path bytes
+// the descriptor-based transaction uses. No case folding or redirected URLs.
+static BOOL coordinatedPath(NSURL *url,NSString *file) {
+  NSURL *submitted=[NSURL fileURLWithPath:file];
+  return url.isFileURL && [url.path isEqual:submitted.path] &&
+    [url.path.decomposedStringWithCanonicalMapping isEqual:file.decomposedStringWithCanonicalMapping] &&
+    !strcmp(url.fileSystemRepresentation,file.fileSystemRepresentation);
+}
 static NSDictionary *transaction(NSDictionary *r) {
   __block BOOL exchanged=NO,attempted=NO;BOOL journalReady=NO;__block NSDictionary *receipt;
   __block int target=-1,recovery=-1,original=-1,candidate=-1,swap=-1,stageRoot=-1;
@@ -62,7 +71,7 @@ static NSDictionary *transaction(NSDictionary *r) {
     NSFileCoordinator *coordinator=[[NSFileCoordinator alloc] initWithFilePresenter:nil];
     coordinateDocumentWrite(r,coordinator,&coordinationError,^(NSURL *url){
       @try {
-        if(![url.path isEqual:file])refuse(@"coordinated-path-changed");
+        if(!coordinatedPath(url,file))refuse(@"coordinated-path-changed");
         verifyAncestors(r[@"ancestors"]);
         target=open(directory.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);if(target<0)refuse(@"directory-changed");
         if(!same(identity(target),[r[@"ancestors"] lastObject][@"identity"],posixKeys()))refuse(@"directory-changed");
@@ -145,7 +154,8 @@ static NSDictionary *renameBoundFile(NSDictionary *r) {
         [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound ||
         ![r[@"ancestors"] lastObject] || ![[r[@"ancestors"] lastObject][@"path"] isEqual:directory]) refuse(@"invalid-name");
     verifyOneDriveGrant(r);
-    NSURL *source=[NSURL fileURLWithPath:file], *dest=[NSURL fileURLWithPath:[directory stringByAppendingPathComponent:name]];
+    NSString *destination=[directory stringByAppendingPathComponent:name];
+    NSURL *source=[NSURL fileURLWithPath:file], *dest=[NSURL fileURLWithPath:destination];
     NSFileCoordinator *coordinator=[[NSFileCoordinator alloc] initWithFilePresenter:nil];
     NSError *error=nil;
     __block NSString *failure=nil;
@@ -153,7 +163,7 @@ static NSDictionary *renameBoundFile(NSDictionary *r) {
        writingItemAtURL:dest options:0 error:&error byAccessor:^(NSURL *oldURL, NSURL *newURL) {
       int dir=-1;
       @try {
-        if (![oldURL.path isEqual:file] || ![newURL.path isEqual:dest.path]) refuse(@"coordinated-path-changed");
+        if (!coordinatedPath(oldURL,file) || !coordinatedPath(newURL,destination)) refuse(@"coordinated-path-changed");
         verifyAncestors(r[@"ancestors"]);
         dir=open(directory.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
         if(dir<0 || !same(identity(dir),[r[@"ancestors"] lastObject][@"identity"],posixKeys())) refuse(@"directory-changed");
@@ -162,17 +172,19 @@ static NSDictionary *renameBoundFile(NSDictionary *r) {
         NSDictionary *before=namedState(dir,file.lastPathComponent.fileSystemRepresentation);
         if(![identity(3) isEqual:r[@"expectedIdentity"]] || ![before[@"identity"] isEqual:r[@"expectedIdentity"]] ||
            ![before[@"sha256"] isEqual:r[@"expectedSha256"]]) refuse(@"external-change");
-        if(renameatx_np(dir,file.lastPathComponent.fileSystemRepresentation,dir,name.fileSystemRepresentation,RENAME_EXCL|RENAME_NOFOLLOW_ANY))
+        // APFS preserves the supplied spelling. Keep the requested UTF-8 name
+        // for the new entry and verify that exact name before acknowledging it.
+        if(renameatx_np(dir,file.lastPathComponent.fileSystemRepresentation,dir,name.UTF8String,RENAME_EXCL|RENAME_NOFOLLOW_ANY))
           refuse(errno==EEXIST?@"file-name-exists":@"rename-refused");
         moved=YES;
         [coordinator itemAtURL:oldURL didMoveToURL:newURL];
-        NSDictionary *after=namedState(dir,name.fileSystemRepresentation);
+        NSDictionary *after=namedState(dir,name.UTF8String);
         if(fsync(dir)||![after[@"identity"] isEqual:identity(3)]||![after[@"sha256"] isEqual:before[@"sha256"]]) refuse(@"rename-unconfirmed");
         verifyAncestors(r[@"ancestors"]);
       } @catch(NSException *e){failure=e.name;} @finally {if(dir>=0)close(dir);}
     }];
     if(error || failure || !moved) refuse(failure?:@"rename-refused");
-    return @{@"filePath":dest.path,@"ok":@YES};
+    return @{@"filePath":destination,@"ok":@YES};
   } @catch(NSException *e){return @{@"ok":@NO,@"moved":@(moved),@"code":e.name};}
 }
 int main(int argc,const char **argv){@autoreleasepool {

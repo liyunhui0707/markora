@@ -63,7 +63,24 @@ function createDocumentFileStore({ fs = nativeFs, unsafeExperimentalRoot, isolat
           || current.nlink !== 1n || !sameMetadata(metadata(after), metadata(current))) {
         throw error('external-change', 'File changed while reading.');
       }
-      return { requestedPath, filePath, bytes, sha256: hash(bytes), identity: require('./document-onedrive-policy').normalizeProviderIdentity(filePath,metadata(after)) };
+      // APFS can resolve several spellings to one entry. The native writer needs
+      // the spelling on disk even when the first open already used an alias.
+      // Never use realpath to bypass the no-follow open or the final name proof.
+      let diskPath = filePath;
+      if (process.platform === 'darwin' && fs === nativeFs) {
+        diskPath = fs.realpathSync.native(filePath);
+        if (diskPath !== filePath) {
+          if (!require('./document-native-open').supportedOpenPath(diskPath) || isSessionLocation(diskPath))
+            throw error('unsupported-path', 'Invalid resolved file location.');
+          require('./document-onedrive-policy').inspectProviderFile(diskPath);
+          for (const name of [diskPath, filePath]) {
+            const stat = fs.lstatSync(name, { bigint: true });
+            if (!stat.isFile() || stat.nlink !== 1n || !sameMetadata(metadata(after), metadata(stat)))
+              throw error('external-change', 'File changed during name verification.');
+          }
+        }
+      }
+      return { requestedPath, filePath:diskPath, bytes, sha256: hash(bytes), identity: require('./document-onedrive-policy').normalizeProviderIdentity(diskPath,metadata(after)) };
     } finally { if (fd !== undefined) fs.closeSync(fd); }
   }
 
@@ -71,7 +88,8 @@ function createDocumentFileStore({ fs = nativeFs, unsafeExperimentalRoot, isolat
     if (cause.code !== 'ENOENT' || cause.path !== base.filePath) return false;
     try {
       const parent = path.dirname(base.filePath);
-      return fs.realpathSync(path.dirname(base.requestedPath)) === parent
+      const real = process.platform === 'darwin' && fs === nativeFs ? fs.realpathSync.native : fs.realpathSync;
+      return real(path.dirname(base.requestedPath)) === parent
         && String(fs.statSync(parent, { bigint: true }).dev) === base.identity.dev
         && !fs.lstatSync(base.filePath, { throwIfNoEntry: false });
     } catch { return false; }

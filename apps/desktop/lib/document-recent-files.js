@@ -45,7 +45,8 @@ function createRecentFiles(root) {
       if (!validPath(document.filePath) || document.blocked) return unavailable();
       const current = read(), e = { id: randomUUID(), filePath: document.filePath,
         dev: document.identity.dev, ino: document.identity.ino, sha256: hash(document.originalBytes), time: Date.now() };
-      return write(current, [e, ...current.entries.filter(p => p.filePath !== e.filePath)].slice(0, LIMIT));
+      return write(current, [e, ...current.entries.filter(p => p.filePath !== e.filePath
+        && (p.dev !== e.dev || p.ino !== e.ino))].slice(0, LIMIT));
     } catch { return unavailable(); }
   }
   function resolve(id) {
