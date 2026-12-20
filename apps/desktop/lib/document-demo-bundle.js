@@ -189,6 +189,25 @@
     }
   });
 
+  // lib/document-local-path.js
+  var require_document_local_path = __commonJS({
+    "lib/document-local-path.js"(exports, module) {
+      "use strict";
+      function decodeLocalPath(href) {
+        if (typeof href !== "string" || !href || /[?#]/.test(href)) return null;
+        let decoded;
+        try {
+          decoded = decodeURIComponent(href);
+        } catch {
+          return null;
+        }
+        if (/^(?:[a-z][a-z\d+.-]*:|\/\/)|[\x00-\x1f\x7f\\]/i.test(decoded) || decoded.split("/").some((part) => part.startsWith(".") && part !== "." && part !== "..")) return null;
+        return decoded;
+      }
+      module.exports = { decodeLocalPath };
+    }
+  });
+
   // node_modules/orderedmap/dist/index.js
   function OrderedMap(content5) {
     this.content = content5;
@@ -14569,9 +14588,14 @@
     if (end - start > 32768 || /^:::/.test(source.slice(start, start + 3))) return null;
     if (node2.type === "blockquote" && source.slice(start, end).split(/\r\n|\r|\n/).some((line) => !/^ {0,3}>/.test(line))) return null;
     let pos = position2, rowCount = 0;
-    const leaves = [];
+    const leaves = [], links = [];
+    function recordLink(marks2, length) {
+      const mark2 = marks2.find((m) => m.type === "link");
+      if (mark2) links.push({ from: pos, to: pos + length, href: mark2.attrs.href });
+    }
     function text5(value, map4, marks2, path2) {
       if (!value) return [];
+      recordLink(marks2, value.length);
       if (map4) leaves.push({ from: pos, to: pos + value.length, path: path2, ...map4 });
       pos += value.length;
       return [{ type: "text", text: value, ...marks2.length ? { marks: marks2 } : {} }];
@@ -14580,6 +14604,7 @@
       if (!n.position) return null;
       const a = n.position.start.offset, b = n.position.end.offset, raw = source.slice(a, b);
       function atom(kind, tree) {
+        recordLink(marks2, 1);
         pos++;
         return { type: "inlineDocumentPreview", attrs: { kind, tree }, ...marks2.length ? { marks: marks2 } : {} };
       }
@@ -14731,7 +14756,16 @@
       return out;
     }
     const doc4 = block(node2, []);
-    return doc4 && leaves.length ? { doc: doc4, size: pos - position2, from: position2, to: pos, sourceFrom: start, sourceTo: end, leaves } : null;
+    return doc4 && leaves.length ? {
+      doc: doc4,
+      size: pos - position2,
+      from: position2,
+      to: pos,
+      sourceFrom: start,
+      sourceTo: end,
+      leaves,
+      ...links.length ? { links } : {}
+    } : null;
   }
   function splitExtended(source, projection, block, leaf, change, a, b, project) {
     const { from: from2, to, insert: insert2 } = change;
@@ -15313,8 +15347,8 @@
     if (!patch2.ok || patch2.change.to - patch2.change.from > 4096 || patch2.change.insert.length > 4096) return null;
     const expected = copyEditedBlock(p.doc, s.blockIndex);
     inlineTarget(expected, s).content = nodes(nextParts);
-    const projection = project(next);
-    if (JSON.stringify(canonical(expected)) !== JSON.stringify(canonical(projection.doc))) return null;
+    const projection = project(next, { before: source, ...patch2.change });
+    if (!equalProjection(expected, projection.doc) && JSON.stringify(canonical(expected)) !== JSON.stringify(canonical(projection.doc))) return null;
     return { ok: true, source: next, projection, change: patch2.change, inverseSource: patch2.inverse, structural: true, boundarySpace: true, spaceMarks: inlineTextNode(added).marks || [], selection: { from: from2 + insert2.length, to: from2 + insert2.length } };
   }
 
@@ -15913,6 +15947,31 @@
       }
       return false;
     }
+    function boundaryBreak(node2, raw, nextRaw, from2) {
+      if (raw.length > 4096 || nextRaw.length > 4096) return null;
+      const list3 = node2.type === "list", start = node2.position.start.offset;
+      for (const row of node2.children) {
+        const p = list3 ? row.children[0] : row;
+        if (p.type !== "paragraph" || from2 < p.position.start.offset || from2 >= p.position.end.offset) continue;
+        const prefix2 = raw.slice(0, p.position.start.offset - start).split(/\r\n|\r|\n/).at(-1);
+        const marker = list3 ? prefix2.match(/^([-+*] |\d{1,9}[.)] )(?:\[[xX ]\] )?$/)?.[1] : null;
+        if (list3 ? !marker : prefix2 !== "> ") continue;
+        const continuation = list3 ? " ".repeat(marker.length) : "> ";
+        for (const [i, mark2] of p.children.entries()) {
+          const edge = mark2.position.end.offset, at = edge - start;
+          if (!["strong", "emphasis"].includes(mark2.type) || from2 < edge || from2 > edge + 1) continue;
+          if (mark2.position.end.line !== p.position.start.line) continue;
+          const token = p.children[i + 1], hard = token?.type === "break";
+          if (token?.position.start.offset !== edge || !hard && token.type !== "text") continue;
+          const match = /^( {2}|\\)?(\r\n|\r|\n)( {2,11}|> )(?=[\p{L}\p{N}])/u.exec(raw.slice(at));
+          if (!match || hard !== !!match[1] || match[3] !== continuation) continue;
+          if (hard && token.position.end.offset !== edge + match[1].length + match[2].length) continue;
+          const added = hard ? " \\" + match[2] + match[3] : "  ";
+          if (nextRaw === raw.slice(0, at) + added + raw.slice(at + match[0].length)) return hard ? 0 : -1;
+        }
+      }
+      return null;
+    }
     function literalMargin(node2, raw, nextRaw, before, source, from2, to, end, oldMargin, newMargin) {
       const last = node2.children?.at(-1), changed = before.slice(from2, to) + source.slice(from2, end);
       return node2.type === "paragraph" && node2.position.start.line === node2.position.end.line && raw.length <= 4096 && nextRaw.length <= 4096 && last?.type === "text" && from2 >= last.position.start.offset && to <= node2.position.end.offset && before.slice(last.position.start.offset, last.position.end.offset) === last.value && !oldMargin.includes("	") && !newMargin.includes("	") && changed.isWellFormed() && !/[\t\r\n`*_~\[\]<>\\|]/.test(changed);
@@ -15968,16 +16027,24 @@
       const node2 = tree.children[index2], start = node2.position.start.offset, stop = node2.position.end.offset;
       const raw = before.slice(start, stop), delta = source.length - before.length;
       const container = ["list", "blockquote"].includes(node2.type);
-      if (!isolated(node2, raw, before) || container && !ownsInlineChange(node2, from2, to) || /[\r\n]/.test(before.slice(from2, to) + source.slice(from2, end))) return null;
+      if (!isolated(node2, raw, before)) return null;
       if (index2 ? !blankGap(before.slice(tree.children[index2 - 1].position.end.offset, start)) : start !== 0) return null;
       if (index2 + 1 < tree.children.length ? !blankGap(before.slice(stop, tree.children[index2 + 1].position.start.offset)) : !/^[\r\n]*$/.test(before.slice(stop))) return null;
       const nextRaw = source.slice(start, stop + delta);
       if (!nextRaw) return null;
+      let lineDelta = 0;
+      if (container && !ownsInlineChange(node2, from2, to) || /[\r\n]/.test(before.slice(from2, to) + source.slice(from2, end))) {
+        if (!container) return null;
+        lineDelta = boundaryBreak(node2, raw, nextRaw, from2);
+        if (lineDelta === null) return null;
+      }
       const oldMargin = raw.match(/[ \t]*$/)[0], newMargin = nextRaw.match(/[ \t]*$/)[0];
       if (oldMargin !== newMargin && !literalMargin(node2, raw, nextRaw, before, source, from2, to, end, oldMargin, newMargin)) return null;
       const breaks = (text5) => text5.match(/\r\n|\n|\r/g) || [];
-      if (JSON.stringify(breaks(raw)) !== JSON.stringify(breaks(nextRaw))) return null;
-      const editedLine = node2.position.start.line + breaks(raw.slice(0, from2 - start)).length;
+      const row = breaks(raw.slice(0, from2 - start)).length, expectedBreaks = breaks(raw);
+      if (lineDelta === -1) expectedBreaks.splice(row, 1);
+      if (JSON.stringify(expectedBreaks) !== JSON.stringify(breaks(nextRaw))) return null;
+      const editedLine = node2.position.start.line + row;
       const original = parseFull(raw);
       const point3 = (p) => ({ ...p, offset: p.offset + start, line: p.line + node2.position.start.line - 1 });
       if (original.children.length !== 1 || JSON.stringify(translate(original.children[0], point3)) !== JSON.stringify(node2)) return null;
@@ -15991,7 +16058,8 @@
       const shift2 = (p) => ({
         ...p,
         offset: p.offset + delta,
-        column: p.column + (p.line === editedLine ? delta : 0)
+        line: p.line + lineDelta,
+        column: lineDelta === -1 && p.line === editedLine + 1 ? replacement.position.end.column : p.column + (p.line === editedLine ? delta : 0)
       });
       return Object.freeze({
         ...tree,
@@ -19676,8 +19744,8 @@
           const r = await api2.importPastedImage({ sessionId: owner.id, expectedRevision: owner.revision, base64: btoa(binary) });
           if (!same2()) return notify("\u6587\u6863\u72B6\u6001\u5DF2\u53D8\u5316\uFF0C\u672A\u63D2\u5165\u56FE\u7247\uFF1B\u539F\u6587\u4FDD\u7559\u3002");
           if (!r?.ok) {
-            const messages2 = { "document-busy": "\u6587\u6863\u4ECD\u5728\u5904\u7406\u64CD\u4F5C\uFF0C\u8BF7\u5B8C\u6210\u540E\u518D\u6B21\u7C98\u8D34\u3002", "stale-revision": "\u6587\u6863\u4FEE\u8BA2\u5DF2\u53D8\u5316\uFF0C\u8BF7\u786E\u8BA4\u5149\u6807\u540E\u518D\u6B21\u7C98\u8D34\u3002", "composition-active": "\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u8F93\u5165\u6CD5\u7EC4\u5408\uFF0C\u518D\u7C98\u8D34\u3002", "unsupported-image": "\u56FE\u7247\u65E0\u6CD5\u89E3\u7801\u6216\u5C3A\u5BF8\u8D85\u9650\uFF0C\u8BF7\u4F7F\u7528\u6709\u6548\u7684 PNG/JPEG\u3002", "image-size-limit": "\u56FE\u7247\u8D85\u8FC7 4 MiB\uFF0C\u672A\u5BFC\u5165\u3002", "image-session-capacity": "\u5F53\u524D\u4F1A\u8BDD\u56FE\u7247\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u8BF7\u4FDD\u7559\u73B0\u6709\u8349\u7A3F\u3002", "image-count-limit": "\u6BCF\u7BC7\u6700\u591A 16 \u5F20\u672C\u5730\u56FE\u7247\u3002", "image-total-size-limit": "\u672C\u7BC7\u56FE\u7247\u5408\u8BA1\u8D85\u8FC7 16 MiB\u3002", "image-total-pixel-limit": "\u672C\u7BC7\u56FE\u7247\u5408\u8BA1\u8D85\u8FC7 3200 \u4E07\u50CF\u7D20\u3002" };
-            return notify((messages2[r?.code] || "\u5BFC\u5165\u7ED3\u679C\u672A\u83B7\u786E\u8BA4\uFF0C\u8BF7\u68C0\u67E5\u4F1A\u8BDD\u72B6\u6001\uFF0C\u4E0D\u8981\u91CD\u590D\u7C98\u8D34\u3002") + " \u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002");
+            const messages3 = { "document-busy": "\u6587\u6863\u4ECD\u5728\u5904\u7406\u64CD\u4F5C\uFF0C\u8BF7\u5B8C\u6210\u540E\u518D\u6B21\u7C98\u8D34\u3002", "stale-revision": "\u6587\u6863\u4FEE\u8BA2\u5DF2\u53D8\u5316\uFF0C\u8BF7\u786E\u8BA4\u5149\u6807\u540E\u518D\u6B21\u7C98\u8D34\u3002", "composition-active": "\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u8F93\u5165\u6CD5\u7EC4\u5408\uFF0C\u518D\u7C98\u8D34\u3002", "unsupported-image": "\u56FE\u7247\u65E0\u6CD5\u89E3\u7801\u6216\u5C3A\u5BF8\u8D85\u9650\uFF0C\u8BF7\u4F7F\u7528\u6709\u6548\u7684 PNG/JPEG\u3002", "image-size-limit": "\u56FE\u7247\u8D85\u8FC7 4 MiB\uFF0C\u672A\u5BFC\u5165\u3002", "image-session-capacity": "\u5F53\u524D\u4F1A\u8BDD\u56FE\u7247\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u8BF7\u4FDD\u7559\u73B0\u6709\u8349\u7A3F\u3002", "image-count-limit": "\u6BCF\u7BC7\u6700\u591A 16 \u5F20\u672C\u5730\u56FE\u7247\u3002", "image-total-size-limit": "\u672C\u7BC7\u56FE\u7247\u5408\u8BA1\u8D85\u8FC7 16 MiB\u3002", "image-total-pixel-limit": "\u672C\u7BC7\u56FE\u7247\u5408\u8BA1\u8D85\u8FC7 3200 \u4E07\u50CF\u7D20\u3002" };
+            return notify((messages3[r?.code] || "\u5BFC\u5165\u7ED3\u679C\u672A\u83B7\u786E\u8BA4\uFF0C\u8BF7\u68C0\u67E5\u4F1A\u8BDD\u72B6\u6001\uFF0C\u4E0D\u8981\u91CD\u590D\u7C98\u8D34\u3002") + " \u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002");
           }
           if (r.sessionId !== owner.id || r.revision !== owner.revision || !/^markdown-image-[a-f0-9]{64}\.(png|jpg)$/.test(r.href)) return notify("\u5BFC\u5165\u7ED3\u679C\u672A\u83B7\u786E\u8BA4\uFF0C\u5F53\u524D\u6B63\u6587\u4FDD\u7559\uFF1B\u8BF7\u68C0\u67E5\u4F1A\u8BDD\u72B6\u6001\uFF0C\u4E0D\u8981\u91CD\u590D\u7C98\u8D34\u3002");
           busy(false);
@@ -19943,8 +20011,8 @@
     if (!file) return "\u6B64\u8349\u7A3F\u5C1A\u672A\u5173\u8054\u78C1\u76D8\u6587\u4EF6\u3002\u53E6\u5B58\u65B0\u6587\u4EF6\u540E\u53EF\u5728\u8FD9\u91CC\u6838\u5BF9\u3002";
     const checked = file.checked;
     if (!checked) return "\u5C1A\u672A\u68C0\u67E5\u78C1\u76D8\u53D8\u5316\u3002\u68C0\u67E5\u4E0D\u4F1A\u66FF\u6362\u6B63\u6587\uFF1B\u6253\u5F00\u78C1\u76D8\u7248\u4F1A\u4FDD\u7559\u5F53\u524D\u6587\u6863\u3002";
-    const messages2 = { unchanged: "\u68C0\u67E5\u65F6\u78C1\u76D8\u6587\u4EF6\u4E0E\u5DF2\u6253\u5F00\u6216\u4E0A\u6B21\u4FDD\u5B58\u7684\u7248\u672C\u4E00\u81F4\u3002", changed: "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u3002\u5F53\u524D\u6B63\u6587\u4E0E\u64A4\u9500\u5386\u53F2\u4FDD\u7559\uFF1B\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\uFF0C\u6216\u5C06\u5F53\u524D\u5185\u5BB9\u53E6\u5B58\u65B0\u6587\u4EF6\u3002", missing: "\u539F\u8DEF\u5F84\u7684\u6587\u4EF6\u5DF2\u79FB\u52A8\u6216\u5220\u9664\u3002\u5F53\u524D\u6B63\u6587\u4FDD\u7559\uFF0C\u53EF\u53E6\u5B58\u65B0\u6587\u4EF6\uFF1B\u6587\u4EF6\u79FB\u56DE\u540E\u53EF\u91CD\u65B0\u68C0\u67E5\u3002", unavailable: "\u65E0\u6CD5\u6838\u5BF9\u8BE5\u6587\u4EF6\uFF0C\u8BF7\u68C0\u67E5\u6743\u9650\u4E0E\u6587\u4EF6\u7C7B\u578B\u3002\u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002" };
-    return (messages2[checked.state] || "\u672A\u80FD\u786E\u8BA4\u78C1\u76D8\u72B6\u6001\u3002") + (stopped ? " \u5F53\u524D\u4F1A\u8BDD\u4E0D\u4F1A\u6062\u590D\u5199\u56DE\uFF1B\u8BF7\u4ECE\u6838\u5BF9\u540E\u7684\u78C1\u76D8\u7248\u521B\u5EFA\u65B0\u7F16\u8F91\u526F\u672C\uFF0C\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002" : "");
+    const messages3 = { unchanged: "\u68C0\u67E5\u65F6\u78C1\u76D8\u6587\u4EF6\u4E0E\u5DF2\u6253\u5F00\u6216\u4E0A\u6B21\u4FDD\u5B58\u7684\u7248\u672C\u4E00\u81F4\u3002", changed: "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u3002\u5F53\u524D\u6B63\u6587\u4E0E\u64A4\u9500\u5386\u53F2\u4FDD\u7559\uFF1B\u8BF7\u6253\u5F00\u78C1\u76D8\u7248\u6838\u5BF9\uFF0C\u6216\u5C06\u5F53\u524D\u5185\u5BB9\u53E6\u5B58\u65B0\u6587\u4EF6\u3002", missing: "\u539F\u8DEF\u5F84\u7684\u6587\u4EF6\u5DF2\u79FB\u52A8\u6216\u5220\u9664\u3002\u5F53\u524D\u6B63\u6587\u4FDD\u7559\uFF0C\u53EF\u53E6\u5B58\u65B0\u6587\u4EF6\uFF1B\u6587\u4EF6\u79FB\u56DE\u540E\u53EF\u91CD\u65B0\u68C0\u67E5\u3002", unavailable: "\u65E0\u6CD5\u6838\u5BF9\u8BE5\u6587\u4EF6\uFF0C\u8BF7\u68C0\u67E5\u6743\u9650\u4E0E\u6587\u4EF6\u7C7B\u578B\u3002\u5F53\u524D\u6B63\u6587\u4FDD\u7559\u3002" };
+    return (messages3[checked.state] || "\u672A\u80FD\u786E\u8BA4\u78C1\u76D8\u72B6\u6001\u3002") + (stopped ? " \u5F53\u524D\u4F1A\u8BDD\u4E0D\u4F1A\u6062\u590D\u5199\u56DE\uFF1B\u8BF7\u4ECE\u6838\u5BF9\u540E\u7684\u78C1\u76D8\u7248\u521B\u5EFA\u65B0\u7F16\u8F91\u526F\u672C\uFF0C\u6216\u53E6\u5B58\u65B0\u6587\u4EF6\u3002" : "");
   }
   function originalSaveNotice(current) {
     const o = current.originalSave, r = o?.receipt;
@@ -19961,7 +20029,7 @@
 
   // lib/document-linked-file-view.mjs
   function createLinkedFileView({ api: api2, byId: byId2, context, busy, rerender, open }) {
-    const messages2 = /* @__PURE__ */ new Map(), unknown = /* @__PURE__ */ new Set();
+    const messages3 = /* @__PURE__ */ new Map(), unknown = /* @__PURE__ */ new Set();
     function current() {
       const c = context(), s = c.controller?.state();
       return { c, s, file: s?.confirmed.linkedFile, blocked: !s?.confirmed.linkedFile || c.loading || c.invalid || s.locked || s.pending || s.historyPending || s.composing || s.compositionInvalid || s.recoveryRecords.length || s.source !== s.confirmed.source || unknown.has(c.selected) };
@@ -19973,7 +20041,7 @@
       byId2("title-reveal-file").hidden = !file;
       byId2("title-reveal-file").disabled = !!blocked;
       const checked = file?.checked;
-      byId2("linked-file-status").textContent = messages2.get(c.selected) || linkedFileMessage(file, s?.confirmed.originalSave?.stopped);
+      byId2("linked-file-status").textContent = messages3.get(c.selected) || linkedFileMessage(file, s?.confirmed.originalSave?.stopped);
       byId2("linked-file-checked").textContent = checked ? `\u4E0A\u6B21\u68C0\u67E5\uFF1A${new Date(checked.checkedAt).toLocaleString()}\uFF08\u4E0D\u662F\u5B9E\u65F6\u76D1\u6D4B\uFF09` : "";
       for (const id2 of ["inspect-linked-file", "open-linked-file", "reveal-linked-file"]) {
         byId2(id2).hidden = !file;
@@ -19997,12 +20065,12 @@
           const result = await open(request);
           if (!result?.ok) {
             if (["linked-action-unknown", "ipc-outcome-unknown"].includes(result?.code)) unknown.add(c.selected);
-            messages2.set(c.selected, unknown.has(c.selected) ? "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002" : result?.code === "session-limit" ? "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\uFF0C\u8BF7\u5173\u95ED\u4E00\u4EFD\u540E\u518D\u6253\u5F00\u78C1\u76D8\u7248\u3002" : "\u672A\u6253\u5F00\u78C1\u76D8\u7248\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6216\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002");
+            messages3.set(c.selected, unknown.has(c.selected) ? "\u6253\u5F00\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u70B9\u51FB\u6807\u9898\u680F\u6587\u4EF6\u540D\u6838\u5BF9\u5DF2\u6253\u5F00\u6587\u6863\uFF1B\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002" : result?.code === "session-limit" ? "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\uFF0C\u8BF7\u5173\u95ED\u4E00\u4EFD\u540E\u518D\u6253\u5F00\u78C1\u76D8\u7248\u3002" : "\u672A\u6253\u5F00\u78C1\u76D8\u7248\u3002\u5F53\u524D\u6587\u6863\u4FDD\u7559\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6216\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002");
             rerender();
           }
           return;
         }
-        messages2.delete(c.selected);
+        messages3.delete(c.selected);
         busy(true);
         rerender();
         try {
@@ -20012,11 +20080,11 @@
           if (id2 === "inspect-linked-file") {
             if (!result.snapshot || result.snapshot.sessionId !== c.selected || result.snapshot.revision !== request.expectedRevision || result.snapshot.source !== s.confirmed.source) throw Error();
             c.controller.refresh(result);
-            if (!result.ok) messages2.set(c.selected, "\u6682\u65F6\u65E0\u6CD5\u68C0\u67E5\uFF0C\u5F53\u524D\u6587\u6863\u4FDD\u7559\u3002");
-          } else messages2.set(c.selected, result.ok ? "\u5DF2\u8BF7\u6C42\u5728 Finder \u4E2D\u663E\u793A\u5F53\u524D\u78C1\u76D8\u6587\u4EF6\u3002" : "\u6587\u4EF6\u5DF2\u79FB\u52A8\u3001\u4E0D\u53EF\u8BFB\u53D6\u6216\u4E0D\u662F\u666E\u901A\u6587\u4EF6\uFF0C\u672A\u8BF7\u6C42 Finder \u5B9A\u4F4D\u3002");
+            if (!result.ok) messages3.set(c.selected, "\u6682\u65F6\u65E0\u6CD5\u68C0\u67E5\uFF0C\u5F53\u524D\u6587\u6863\u4FDD\u7559\u3002");
+          } else messages3.set(c.selected, result.ok ? "\u5DF2\u8BF7\u6C42\u5728 Finder \u4E2D\u663E\u793A\u5F53\u524D\u78C1\u76D8\u6587\u4EF6\u3002" : "\u6587\u4EF6\u5DF2\u79FB\u52A8\u3001\u4E0D\u53EF\u8BFB\u53D6\u6216\u4E0D\u662F\u666E\u901A\u6587\u4EF6\uFF0C\u672A\u8BF7\u6C42 Finder \u5B9A\u4F4D\u3002");
         } catch {
           unknown.add(c.selected);
-          messages2.set(c.selected, "\u64CD\u4F5C\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\uFF0C\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002");
+          messages3.set(c.selected, "\u64CD\u4F5C\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\uFF0C\u4E0D\u8981\u91CD\u590D\u64CD\u4F5C\u3002");
         } finally {
           busy(false);
           rerender();
@@ -20024,7 +20092,7 @@
       };
     }
     return { render: render6, release(id2) {
-      messages2.delete(id2);
+      messages3.delete(id2);
       unknown.delete(id2);
     } };
   }
@@ -21838,7 +21906,7 @@
           return true;
         } else {
           if (result?.closed === false && result.sessionId === expected.sessionId && result.requestRevision === expected.revision && result.snapshot && !context().invalid) c.controller.refresh(result);
-          const messages2 = {
+          const messages3 = {
             "close-cancelled": "\u5DF2\u53D6\u6D88\u5173\u95ED\uFF0C\u7EE7\u7EED\u7F16\u8F91\u3002",
             "save-backup-unverified": "\u5F53\u524D\u4FEE\u6539\u7684\u6062\u590D\u526F\u672C\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u6587\u6863\u4ECD\u6253\u5F00\u3002\u8BF7\u53E6\u5B58\u65B0\u6587\u4EF6\u3002",
             "external-change": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u53D8\u5316\u3002\u8BF7\u6BD4\u8F83\u4E24\u4E2A\u7248\u672C\u6216\u5C06\u5F53\u524D\u4FEE\u6539\u53E6\u5B58\u3002",
@@ -21850,7 +21918,7 @@
             "close-save-failed": "\u4FDD\u5B58\u672A\u786E\u8BA4\uFF0C\u6587\u6863\u4FDD\u6301\u6253\u5F00\u3002",
             "composition-active": "\u8BF7\u5148\u5B8C\u6210\u6216\u53D6\u6D88\u5F53\u524D\u8F93\u5165\uFF0C\u518D\u5173\u95ED\u6587\u6863\u3002"
           };
-          report(messages2[result?.code] || (result?.closed === false ? "\u6587\u6863\u4ECD\u6253\u5F00\uFF0C\u8BF7\u67E5\u770B\u4FDD\u5B58\u63D0\u793A\uFF08" + result.code + "\uFF09\u3002" : "\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002"), result?.code !== "close-cancelled");
+          report(messages3[result?.code] || (result?.closed === false ? "\u6587\u6863\u4ECD\u6253\u5F00\uFF0C\u8BF7\u67E5\u770B\u4FDD\u5B58\u63D0\u793A\uFF08" + result.code + "\uFF09\u3002" : "\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002"), result?.code !== "close-cancelled");
         }
       } catch {
         report("\u672A\u80FD\u786E\u8BA4\u5173\u95ED\u7ED3\u679C\uFF0C\u5F53\u524D\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF1B\u8BF7\u52FF\u5237\u65B0\u7A97\u53E3\u3002", true);
@@ -54825,7 +54893,7 @@
       };
     }
     const toolbar = byId2("format-toolbar"), reveal = byId2("show-format-tools");
-    let manual = false, session;
+    let manual = false, session, inTable = false;
     function openTools() {
       if (blocked() || !context().editor) return;
       manual = true;
@@ -54855,7 +54923,6 @@
         session = s?.confirmed.sessionId;
       }
       toolbar.hidden = !s || s.confirmed.readOnly || s.confirmed.temporary !== true;
-      toolbar.setAttribute("data-contextual", String(manual));
       const busy = !!blocked();
       selector.disabled = busy;
       for (const mark2 of ["bold", "italic", "code"]) byId2("format-" + mark2).disabled = busy || !editor2 || editor2.state.selection.empty || editor2.state.selection.node?.type.name === "documentImage" || editor2.state.selection.$from.parent.type.name === "codeBlock";
@@ -54879,6 +54946,9 @@
           if (node2.type.name === "codeBlock") value = node2.attrs.sourceEditable ? "code-block" : "unsupported";
         }
       }
+      if (value === "table" && !inTable) manual = false;
+      inTable = value === "table";
+      toolbar.setAttribute("data-contextual", String(manual));
       selector.value = value;
       for (const mark2 of ["bold", "italic", "code"]) byId2("format-" + mark2).setAttribute("aria-pressed", String(!!editor2?.isActive(mark2)));
     }
@@ -65788,6 +65858,7 @@ ${prefix2}
   }
 
   // lib/document-editor-extensions.mjs
+  var import_document_local_path = __toESM(require_document_local_path(), 1);
   var SourceLink = Mark2.create({
     name: "link",
     priority: 1e3,
@@ -65805,12 +65876,12 @@ ${prefix2}
       return ["span", {
         "data-document-link": "",
         class: "document-source-link",
-        ...mark2.attrs.href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)|[?#\\]/i.test(mark2.attrs.href) ? {
+        ...import_document_local_path.default.decodeLocalPath(mark2.attrs.href) ? {
           "data-local-link": "",
           role: "link",
           tabindex: "0",
           title: (mark2.attrs.title || mark2.attrs.href) + "\n\u53EA\u8BFB\u65F6\u70B9\u6309\uFF0C\u7F16\u8F91\u65F6\u6309\u4F4F \u2318 \u70B9\u6309\u67E5\u770B\u672C\u5730\u76EE\u6807"
-        } : {},
+        } : { title: "\u4EC5\u663E\u793A\u94FE\u63A5\u6587\u5B57\uFF0C\u6B64\u5730\u5740\u4E0D\u652F\u6301\u672C\u5730\u67E5\u770B\u3002" },
         "data-source-href": mark2.attrs.href,
         "data-source-title": mark2.attrs.title
       }, 0];
@@ -65828,7 +65899,7 @@ ${prefix2}
 
   // lib/document-copy-actions-view.mjs
   function createCopyActionsView({ api: api2, byId: byId2, context, open, busy, rerender }) {
-    const messages2 = /* @__PURE__ */ new Map();
+    const messages3 = /* @__PURE__ */ new Map();
     function current() {
       const c = context(), s = c.controller?.state(), receipt = s?.confirmed.confirmedCopy;
       const available = s?.confirmed.temporary && receipt?.purpose !== "save-as" && receipt?.ok === true && receipt.state === "created-confirmed" && typeof receipt.copyId === "string";
@@ -65839,7 +65910,7 @@ ${prefix2}
       const { available, blocked, receipt } = current();
       byId2("confirmed-copy-actions").hidden = !available;
       for (const id2 of ["open-confirmed-copy", "reveal-confirmed-copy"]) byId2(id2).disabled = !!blocked;
-      byId2("copy-action-status").textContent = available ? messages2.get(receipt.copyId) || "" : "";
+      byId2("copy-action-status").textContent = available ? messages3.get(receipt.copyId) || "" : "";
     }
     for (const id2 of ["open-confirmed-copy", "reveal-confirmed-copy"]) {
       byId2(id2).onpointerdown = (event) => {
@@ -65857,9 +65928,9 @@ ${prefix2}
         rerender();
         try {
           const result = await api2.revealConfirmedCopy(request);
-          messages2.set(receipt.copyId, result?.ok === true && result.copyId === receipt.copyId ? "\u5DF2\u8BF7\u6C42\u5728 Finder \u4E2D\u663E\u793A\u8BE5\u6587\u4EF6\u3002" : result?.code === "confirmed-copy-unavailable" ? "\u6587\u4EF6\u5DF2\u79FB\u52A8\u3001\u88AB\u4FEE\u6539\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u672A\u5728 Finder \u4E2D\u663E\u793A\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002" : "\u672A\u80FD\u786E\u8BA4 Finder \u5B9A\u4F4D\u7ED3\u679C\uFF0C\u5F53\u524D\u8349\u7A3F\u4E0E\u6587\u4EF6\u56DE\u6267\u4ECD\u4FDD\u7559\u3002");
+          messages3.set(receipt.copyId, result?.ok === true && result.copyId === receipt.copyId ? "\u5DF2\u8BF7\u6C42\u5728 Finder \u4E2D\u663E\u793A\u8BE5\u6587\u4EF6\u3002" : result?.code === "confirmed-copy-unavailable" ? "\u6587\u4EF6\u5DF2\u79FB\u52A8\u3001\u88AB\u4FEE\u6539\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u672A\u5728 Finder \u4E2D\u663E\u793A\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002" : "\u672A\u80FD\u786E\u8BA4 Finder \u5B9A\u4F4D\u7ED3\u679C\uFF0C\u5F53\u524D\u8349\u7A3F\u4E0E\u6587\u4EF6\u56DE\u6267\u4ECD\u4FDD\u7559\u3002");
         } catch {
-          messages2.set(receipt.copyId, "\u672A\u80FD\u786E\u8BA4 Finder \u5B9A\u4F4D\u7ED3\u679C\uFF0C\u5F53\u524D\u8349\u7A3F\u4E0E\u6587\u4EF6\u56DE\u6267\u4ECD\u4FDD\u7559\u3002");
+          messages3.set(receipt.copyId, "\u672A\u80FD\u786E\u8BA4 Finder \u5B9A\u4F4D\u7ED3\u679C\uFF0C\u5F53\u524D\u8349\u7A3F\u4E0E\u6587\u4EF6\u56DE\u6267\u4ECD\u4FDD\u7559\u3002");
         } finally {
           busy(false);
           rerender();
@@ -65867,7 +65938,7 @@ ${prefix2}
       };
     }
     return { render: render6, release(copyId) {
-      messages2.delete(copyId);
+      messages3.delete(copyId);
     } };
   }
 
@@ -66106,10 +66177,10 @@ SHA-256: ${last.sha256}` : "";
         const result = await api2.locateMovedFile({ sessionId: c.selected, expectedRevision: s.confirmed.revision });
         if (context().controller !== c.controller || context().selected !== c.selected) return;
         if (result.snapshot?.sessionId === c.selected && result.snapshot.revision === s.confirmed.revision && result.snapshot.source === s.confirmed.source) c.controller.refresh(result);
-        const messages2 = { "not-moved-file": "\u8BF7\u9009\u62E9\u539F\u6765\u79FB\u8D70\u7684\u90A3\u4EFD Markdown \u6587\u4EF6\u3002", "file-already-open": "\u6B64\u6587\u4EF6\u5DF2\u5728\u5176\u4ED6\u6807\u7B7E\u4E2D\u6253\u5F00\u3002" };
+        const messages3 = { "not-moved-file": "\u8BF7\u9009\u62E9\u539F\u6765\u79FB\u8D70\u7684\u90A3\u4EFD Markdown \u6587\u4EF6\u3002", "file-already-open": "\u6B64\u6587\u4EF6\u5DF2\u5728\u5176\u4ED6\u6807\u7B7E\u4E2D\u6253\u5F00\u3002" };
         if (["linked-action-unknown", "ipc-outcome-unknown"].includes(result.code)) throw Error();
         if (!result.ok && result.code !== "open-cancelled")
-          notices.set(c.selected, messages2[result.code] || "\u65E0\u6CD5\u6838\u5BF9\u6587\u4EF6\u4F4D\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u6240\u9009\u6587\u4EF6\u3002");
+          notices.set(c.selected, messages3[result.code] || "\u65E0\u6CD5\u6838\u5BF9\u6587\u4EF6\u4F4D\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u6240\u9009\u6587\u4EF6\u3002");
         else notices.delete(c.selected);
       } catch {
         unknown.add(c.selected);
@@ -67091,7 +67162,8 @@ SHA-256: ${last.sha256}` : "";
       });
       dialog.addEventListener("close", () => {
         button.setAttribute("aria-expanded", "false");
-        if (!actions2.open && !doc4.querySelector("dialog[open]")) byId2("file-actions-toggle").focus();
+        if (!actions2.open && !doc4.querySelector("dialog[open]") && (!doc4.activeElement || doc4.activeElement === doc4.body || dialog.contains(doc4.activeElement)))
+          byId2("file-actions-toggle").focus();
       });
     }
     const confirmation = byId2("copy-confirm-dialog");
@@ -67178,13 +67250,7 @@ SHA-256: ${last.sha256}` : "";
           button2.className = "session-row";
           button2.dataset.sessionId = id2;
           button2.append(label2, detail2);
-          button2.onclick = async () => {
-            await navigate(id2);
-            if (context().state?.confirmed?.sessionId === id2 && !blocked() && byId2("original-save-status").hidden) {
-              info.open = true;
-              positionInfo();
-            }
-          };
+          button2.onclick = () => navigate(id2);
           button2.onpointerdown = (event) => {
             if (blocked()) event.preventDefault();
           };
@@ -67879,6 +67945,38 @@ SHA-256: ${last.sha256}` : "";
     } };
   }
 
+  // lib/document-local-link-view.mjs
+  var messages2 = {
+    "link-missing": "\u94FE\u63A5\u76EE\u6807\u5DF2\u79FB\u52A8\u6216\u5220\u9664\u3002",
+    "link-document-unbound": "\u8BF7\u5148\u5C06\u6587\u6863\u4FDD\u5B58\u5230\u672C\u5730\uFF0C\u518D\u67E5\u770B\u94FE\u63A5\u3002",
+    "link-unsupported": "\u8FD9\u4E2A\u94FE\u63A5\u76EE\u6807\u4E0D\u652F\u6301\u672C\u5730\u67E5\u770B\u3002",
+    "document-busy": "\u6587\u6863\u6B63\u5728\u5904\u7406\u64CD\u4F5C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"
+  };
+  function createLocalLinkFeedback(output, visit2) {
+    let current = null;
+    function clear() {
+      current = null;
+      if (output.textContent) output.textContent = "";
+    }
+    function sync(snapshot) {
+      if (current && (current.sessionId !== snapshot?.sessionId || current.expectedRevision !== snapshot?.revision)) clear();
+    }
+    async function request(payload) {
+      const ticket = { sessionId: payload.sessionId, expectedRevision: payload.expectedRevision };
+      current = ticket;
+      let result;
+      try {
+        result = await visit2(payload);
+      } catch {
+        result = null;
+      }
+      if (current !== ticket) return;
+      if (result?.ok) clear();
+      else output.textContent = messages2[result?.code] || "\u6682\u65F6\u65E0\u6CD5\u67E5\u770B\u8FD9\u4E2A\u672C\u5730\u94FE\u63A5\u3002";
+    }
+    return { clear, sync, request };
+  }
+
   // lib/document-demo-entry.js
   var api = window.documentDemo;
   var byId = (id2) => document.getElementById(id2);
@@ -67896,9 +67994,24 @@ SHA-256: ${last.sha256}` : "";
   var navigationError = "";
   var drafts = /* @__PURE__ */ new Map();
   var lifecycles = /* @__PURE__ */ new Map();
-  var fileIntent = createActionIntent({ context: () => ({ controller, state: controller?.state(), loading: loading2, invalid: activeInvalid(), nativeComposing: editor?.view.composing }), changed: () => {
+  var writerFocus = null;
+  function focusOpenedWriter(trigger) {
+    if (!controller || !editor || !readOnlyWindow || readOnlyDocument() || activeInvalid()) return;
+    if (fileIntent.waiting()) {
+      writerFocus = { controller, trigger };
+      return;
+    }
+    if (loading2 || switching || closingWindow || !editor.isEditable || editor.view.composing || controller.state().composing || document.querySelector("dialog[open]")) return;
+    if (document.activeElement === trigger || document.activeElement === document.body) editor.view.focus();
+  }
+  function renderFileIntent() {
     if (controller) render5(controller.state());
-  }, report: (message) => {
+    if (fileIntent.waiting() || !writerFocus) return;
+    const request = writerFocus;
+    writerFocus = null;
+    if (request.controller === controller) focusOpenedWriter(request.trigger);
+  }
+  var fileIntent = createActionIntent({ context: () => ({ controller, state: controller?.state(), loading: loading2, invalid: activeInvalid(), nativeComposing: editor?.view.composing }), changed: renderFileIntent, report: (message) => {
     byId("workflow-status").textContent = message;
   } });
   var formatView = createFormatView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }), report: viewerStatus });
@@ -67910,6 +68023,7 @@ SHA-256: ${last.sha256}` : "";
   }, report: viewerStatus });
   var imageView = createImageView({ api, byId, context: () => ({ controller, editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }), report: viewerStatus });
   var linkView = createLinkView({ byId, context: () => ({ controller, editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }), report: viewerStatus });
+  var linkFeedback = createLocalLinkFeedback(byId("local-link-status"), (payload) => api.visitLocalLink(payload));
   var readingView = createReadingView({ byId, context: () => ({ editor, state: controller?.state(), loading: loading2, invalid: activeInvalid() }) });
   var sourceView = createSourceView({ byId, renderPreview: (box, fragment, context) => renderBlockPreview(box, fragment, editor.schema, context), createEditor: createSourceEditor, saveFile: () => fileIntent.run("\u4FDD\u5B58", saveFile), run: (label, action) => fileIntent.run(label, action), context: () => ({
     controller,
@@ -68132,6 +68246,7 @@ SHA-256: ${last.sha256}` : "";
     });
   }
   function render5(s) {
+    linkFeedback.sync(loading2 || switching || activeInvalid() || s.locked || s.pending ? null : s.confirmed);
     if (typingTimer !== null && !routineInput(s)) endTyping();
     presentation.clear();
     if (!s.composing && !editor?.view.composing && byId("workflow-status").textContent.startsWith("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u9009\u8BCD")) byId("workflow-status").textContent = "";
@@ -68235,6 +68350,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (badge.textContent !== label) badge.textContent = label;
   }
   var presentation = createPresentationScheduler({ render: render5, fast: (s) => {
+    linkFeedback.sync(null);
     updateFileBadge(s);
     const summary = byId("backup-summary");
     if (typingTimer !== null && summary.dataset.tone !== "error") summary.hidden = true;
@@ -68297,7 +68413,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   function protectOpaqueBlocks(state) {
     const decorations2 = [];
     state.doc.descendants((node2, pos) => {
-      if (node2.type.name === "codeBlock" && node2.attrs.sourceEditable && [null, "text"].includes(node2.attrs.language) && node2.textContent.startsWith("/") && node2.textContent.split("\n").every((line) => line.startsWith("/"))) {
+      if (node2.type.name === "codeBlock" && node2.attrs.sourceEditable && [null, "text"].includes(node2.attrs.language) && node2.textContent.startsWith("/") && node2.textContent.split("\n").every((line) => /^\/[^/\s]/.test(line))) {
         decorations2.push(Decoration.node(pos, pos + node2.nodeSize, { class: "document-path-list" }));
       }
       if (node2.type.name === "codeBlock" && !node2.attrs.sourceEditable) decorations2.push(Decoration.node(
@@ -68313,20 +68429,11 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (!event.isTrusted || !link2 || !keyboard && (event.button !== 0 || !readOnlyDocument() && !event.metaKey) || event.shiftKey || event.altKey || event.ctrlKey) return false;
     if (!keyboard && !event.metaKey && !view.dom.ownerDocument.getSelection()?.isCollapsed) return false;
     event.preventDefault();
-    const active = controller, state = active?.state();
+    const state = controller?.state();
     if (!state || loading2 || switching || activeInvalid() || view.composing || state.pending || state.composing || state.locked || state.historyPending || state.compositionInvalid || state.source !== state.confirmed.source) return true;
     const { sessionId, revision } = state.confirmed;
     const position2 = view.posAtDOM(link2, 0);
-    void api.visitLocalLink({ sessionId, expectedRevision: revision, position: position2 }).then((result) => {
-      if (controller !== active || active.state().confirmed.revision !== revision || result.ok) return;
-      const messages2 = {
-        "link-missing": "\u94FE\u63A5\u76EE\u6807\u5DF2\u79FB\u52A8\u6216\u5220\u9664\u3002",
-        "link-document-unbound": "\u8BF7\u5148\u5C06\u6587\u6863\u4FDD\u5B58\u5230\u672C\u5730\uFF0C\u518D\u6253\u5F00\u76F8\u5BF9\u94FE\u63A5\u3002",
-        "link-unsupported": "\u8FD9\u4E2A\u94FE\u63A5\u76EE\u6807\u4E0D\u652F\u6301\u672C\u5730\u67E5\u770B\u3002",
-        "document-busy": "\u6587\u6863\u6B63\u5728\u5904\u7406\u64CD\u4F5C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"
-      };
-      viewerStatus(messages2[result.code] || "\u6682\u65F6\u65E0\u6CD5\u67E5\u770B\u8FD9\u4E2A\u672C\u5730\u94FE\u63A5\u3002", true);
-    });
+    void linkFeedback.request({ sessionId, expectedRevision: revision, position: position2 });
     return true;
   }
   function finishCompositionForPointer(view, event) {
@@ -68342,6 +68449,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   }
   var readingPositions = /* @__PURE__ */ new Map();
   function install(snapshot, selection) {
+    linkFeedback.clear();
     endTyping();
     presentation.clear();
     if (lifecycles.has(snapshot.sessionId)) throw Error("Blocked session");
@@ -68493,7 +68601,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     if (resume) byId("document-scroll").scrollTop = resume.top;
   }
   async function load() {
-    const id2 = byId("documents").value, s = controller?.state();
+    const id2 = byId("documents").value, s = controller?.state(), trigger = document.activeElement;
     if (loading2 && !switching || s?.pending || s?.composing || s?.historyPending) {
       byId("documents").value = selected || "";
       writingShell.sync();
@@ -68535,6 +68643,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           recentView.sync();
           show();
         }
+        if (id2 === selected && !navigationError) focusOpenedWriter(trigger);
       }
     }
   }
@@ -68617,6 +68726,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     }
   });
   async function finishDocumentClose(id2) {
+    linkFeedback.clear();
     endTyping();
     presentation.clear();
     const options = [...byId("documents").options], index2 = options.findIndex((o) => o.value === id2);
@@ -68731,7 +68841,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
     byId("viewer-status").toggleAttribute("data-notice", notice);
   }
   async function openDocument(temporary = false, editingCopy = false, draftId = null, confirmedCopy = null, recentId = null, nativeRequestId = null, linkedRequest = null, comparedRequest = null) {
-    const state = controller?.state();
+    const state = controller?.state(), trigger = document.activeElement;
     if (!readOnlyWindow || closingWindow || loading2 || state?.pending || state?.composing || state?.compositionInvalid || state?.historyPending) return;
     const original = state?.confirmed;
     if (confirmedCopy && (activeInvalid() || state.locked || state.compositionInvalid || state.recoveryRecords.length || state.source !== original.source || confirmedCopy.sessionId !== selected || confirmedCopy.expectedRevision !== original.revision || confirmedCopy.copyId !== original.confirmedCopy?.copyId)) return;
@@ -68751,7 +68861,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       if (confirmedCopy && lifecycles.has(confirmedCopy.sessionId) || linkedRequest && lifecycles.has(linkedRequest.sessionId) || comparedRequest && lifecycles.has(comparedRequest.sessionId)) throw Error("Source session invalidated");
       if (!r.ok) {
         if (["create-cancelled", "open-cancelled"].includes(r.code)) return r;
-        const messages2 = {
+        const messages3 = {
           "EEXIST": "\u6587\u4EF6\u540D\u5DF2\u5B58\u5728\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u540D\u79F0\u3002",
           "recent-file-unavailable": "\u6700\u8FD1\u6587\u6863\u5DF2\u53D8\u5316\u3001\u88AB\u79FB\u52A8\u6216\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u91CD\u65B0\u9009\u62E9\u3002",
           "recents-unavailable": "\u6700\u8FD1\u5217\u8868\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u901A\u8FC7\u300C\u6253\u5F00\u2026\u300D\u9009\u62E9\u6587\u4EF6\u3002",
@@ -68774,12 +68884,13 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           "copy-session-invalidated": "\u539F\u6587\u4F1A\u8BDD\u5DF2\u4E0D\u53EF\u7528\u3002",
           "source-hash-mismatch": "\u65E0\u6CD5\u9A8C\u8BC1\u5DF2\u6253\u5F00\u7684\u5185\u5BB9\u3002",
           "stale-revision": "\u5DF2\u6253\u5F00\u7684\u6587\u6863\u4FEE\u8BA2\u53D1\u751F\u53D8\u5316\u3002",
+          "file-already-open": "\u78C1\u76D8\u7248\u672C\u5DF2\u5728\u53EF\u5199\u6807\u7B7E\u4E2D\u6253\u5F00\uFF0C\u8BF7\u5207\u6362\u5230\u8BE5\u6807\u7B7E\u3002",
           "comparison-stale": "\u78C1\u76D8\u6216\u5F53\u524D\u5199\u4F5C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002",
           "comparison-outcome-unknown": "\u6838\u5BF9\u64CD\u4F5C\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u6587\u6863\u5E76\u67E5\u770B\u5DF2\u6253\u5F00\u6587\u6863\u3002",
           "external-change": "\u6587\u4EF6\u5728\u8BFB\u53D6\u671F\u95F4\u53D1\u751F\u53D8\u5316\u3002",
           "session-limit": "\u5F53\u524D\u7A97\u53E3\u5DF2\u8FBE\u5230\u516B\u4EFD\u6587\u6863\u4E0A\u9650\u3002"
         };
-        viewerStatus((messages2[r.code] || "\u65E0\u6CD5\u6253\u5F00\u6240\u9009\u6587\u4EF6\u3002") + " \u5F53\u524D\u6587\u6863\u672A\u6539\u53D8\u3002", true);
+        viewerStatus((messages3[r.code] || "\u65E0\u6CD5\u6253\u5F00\u6240\u9009\u6587\u4EF6\u3002") + " \u5F53\u524D\u6587\u6863\u672A\u6539\u53D8\u3002", true);
         return r;
       }
       if (comparedRequest && (r.sessionId !== comparedRequest.sessionId || r.requestRevision !== comparedRequest.expectedRevision || r.comparisonToken !== comparedRequest.comparisonToken || r.snapshot?.source !== comparedRequest.source)) throw Error("Comparison mismatch");
@@ -68833,7 +68944,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       else writingShell.sync();
       recentView.sync();
       void recentView.refresh();
-      if ((temporary || candidate?.temporary) && candidate?.sessionId === selected && !activeInvalid()) editor?.view.focus();
+      if (candidate?.temporary && candidate.sessionId === selected) focusOpenedWriter(trigger);
     }
   }
   var openReadOnly = () => {

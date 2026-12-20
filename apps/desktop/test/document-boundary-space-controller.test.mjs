@@ -28,6 +28,8 @@ function harness(input=source){
  return {view,controller,document,requests,reports,file,disk,dom,corrupt(fn){corrupt=fn;},lose(){lost=true;},context:()=>({state:controller.state(),report:m=>reports.push(m)}),select(from,to=from,reverse=false){state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,from,to)));Object.assign(dom,{anchorOffset:reverse?to:from,focusOffset:reverse?from:to,isCollapsed:from===to});}};
 }
 const sources=['A **word** tail','A *word* tail','## A **word**','A **outer *word* tail** end','A [**word**](target "keep") end','- [X] A **word**\n  continued','> A **word**  \r\n> continued','| A | B |\n| --- | --- |\n| **word** | End |'];
+const longTail='\r\n\r\n## Later\n\n'+('Unchanged **中文** and a [link](guide).\r\n\r\n').repeat(220);
+sources.push('- [X] Long **word**\r\n  continued\r\n- [ ] Next'+longTail,'> Long **word**  \n> continued'+longTail);
 for(const input of sources)test('boundary Space native/main/history and continued words '+input.slice(0,18),async()=>{
  const h=harness(input),s=projectSource(input).spans.find(s=>s.text==='word');h.select(s.to);const at=s.to;let prevented=false;
  const plan=mapTextEdit(input,{from:at,to:at,insert:' '});assert(plan.ok&&plan.boundarySpace);

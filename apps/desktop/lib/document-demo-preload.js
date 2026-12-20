@@ -25,6 +25,17 @@ function lifecycle(sessionId, state) {
   if (state === 'invalidated') for (const listener of listeners) listener({ sessionId });
 }
 const blocked = sessionId => ({ ok: false, code: states.get(sessionId) === 'invalidated' ? 'unknown-session' : states.get(sessionId) });
+// A backup can carry any recorded revision. Its newly opened model must start
+// at revision zero with no prior edits, history or authority to write a file.
+function freshFork(snapshot, sessionId, operation) {
+  if (typeof snapshot?.sessionId !== 'string' || snapshot.sessionId === sessionId
+      || snapshot.temporary !== true || snapshot.readOnly !== false) return false;
+  if (operation !== 'restore-draft') return true;
+  return snapshot.revision === 0 && snapshot.dirty === false && snapshot.blocked === false
+    && snapshot.canUndo === false && snapshot.canRedo === false
+    && typeof snapshot.source === 'string' && snapshot.source.length <= 524288
+    && snapshot.originalSave === null && snapshot.linkedFile === null && !snapshot.automaticSave;
+}
 ipcRenderer.on('document-demo:invalidated', (_event, data) => lifecycle(data?.sessionId, 'invalidated'));
 const request = async (operation, data = {}) => {
   const sessionId = data?.sessionId;
@@ -165,9 +176,8 @@ const request = async (operation, data = {}) => {
       result.state !== (operation==='offload-save-recovery'||data.action==='offload' ? 'offloaded' : data.action === 'archive' ? 'archived' : 'available')))) {
     draftManagementUnknown = true; return { ok: false, code: 'draft-operation-unknown' };
   }
-  if (forking && (!result || typeof result.ok !== 'boolean' || (result.ok &&
-      (typeof result.snapshot?.sessionId !== 'string' || result.snapshot.sessionId === sessionId
-       || result.snapshot.temporary !== true || result.snapshot.readOnly !== false)))) {
+  if (forking && (!result || typeof result.ok !== 'boolean' ||
+      (result.ok && !freshFork(result.snapshot, sessionId, operation)))) {
     unknown.set(sessionId, 'edit-copy-outcome-unknown'); return { ok: false, code: 'edit-copy-outcome-unknown' };
   }
   if (forking && result.ok && states.has(result.snapshot.sessionId)) return blocked(result.snapshot.sessionId);

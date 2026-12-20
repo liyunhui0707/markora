@@ -25,7 +25,7 @@ export function createFormatView({ byId, context, report }) {
     byId(id).onclick=async()=>{const c=context();if(blocked())return;await c.controller.history(id==='format-undo'?'undo':'redo');if(context().controller===c.controller)c.editor.view.focus();};
   }
   const toolbar=byId('format-toolbar'), reveal=byId('show-format-tools');
-  let manual=false, session;
+  let manual=false, session, inTable=false;
   function openTools() {
     if(blocked() || !context().editor) return;
     manual=true;
@@ -45,7 +45,6 @@ export function createFormatView({ byId, context, report }) {
     const {state:s,editor}=context();
     if(session!==s?.confirmed.sessionId){manual=false;session=s?.confirmed.sessionId;}
     toolbar.hidden=!s || s.confirmed.readOnly || s.confirmed.temporary!==true;
-    toolbar.setAttribute('data-contextual', String(manual));
     const busy=!!blocked();selector.disabled=busy;for(const mark of ['bold','italic','code'])byId('format-'+mark).disabled=busy||!editor||editor.state.selection.empty||editor.state.selection.node?.type.name==='documentImage'||(editor.state.selection.$from.parent.type.name==='codeBlock');
     byId('format-undo').disabled=busy||!s?.confirmed.canUndo;byId('format-redo').disabled=busy||!s?.confirmed.canRedo;
     let value=editor?.state.selection.node?.type.name==='documentImage'?'image':'paragraph';
@@ -62,6 +61,11 @@ export function createFormatView({ byId, context, report }) {
         if(node.type.name==='codeBlock')value=node.attrs.sourceEditable?'code-block':'unsupported';
       }
     }
+    // Inserting a table hands off to the row/column controls. The user can
+    // still request formatting explicitly while editing a cell.
+    if(value==='table' && !inTable)manual=false;
+    inTable=value==='table';
+    toolbar.setAttribute('data-contextual', String(manual));
     selector.value=value;
     for(const mark of ['bold','italic','code'])byId('format-'+mark).setAttribute('aria-pressed',String(!!editor?.isActive(mark)));
   }

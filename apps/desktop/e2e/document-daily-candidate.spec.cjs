@@ -5,6 +5,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {createSaveFolderFixture}=require('../test/helpers/save-folder-fixture.cjs');
 const {createResourceProbe}=require('./helpers/document-resource-probe.cjs');
 const {stopOwnedElectron}=require('./helpers/document-owned-stop.cjs');
+const {observeInput,drainInput,draftEvidence,digest}=require('./helpers/document-input-observer.cjs');
 test('daily candidate workflow: long mixed article, Space boundaries, input, source, native save, conflict and recovery',async({},info)=>{
  test.setTimeout(240000);const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-daily-candidate-')));await fs.mkdir(info.outputDir,{recursive:true});const fixture=createSaveFolderFixture(info.outputDir),file=path.join(fixture.dir,'Daily article.md'),target=path.join(fixture.dir,'Retained local.md');
  const prose='Common article 中文😀 **bold *both* tail** [link](../guide.md "keep") and `code`. '.repeat(6);
@@ -41,9 +42,33 @@ test('daily candidate workflow: long mixed article, Space boundaries, input, sou
   await clickWorkspaceControl(page,'save-original');await expect.poll(async()=>(await snapshot())?.dirty).toBe(false);expect(await fs.readFile(file,'utf8')).toBe('\ufeff'+expected);
   const disk='# Outside edit\n\nSynthetic external change.';await fs.writeFile(file,disk);await caret(page.locator('#editor .tiptap > p').first());await page.keyboard.insertText(' 本地保留');expected=expected.replace('Opening paragraph.'+(' abcdefghijklmnop').repeat(4),'Opening paragraph.'+(' abcdefghijklmnop').repeat(4)+' 本地保留');await check();await clickWorkspaceControl(page,'save-original');await expect.poll(async()=>(await snapshot())?.originalSave?.stopped).toBe(true);
   await page.locator('#original-save-status').getByRole('button',{name:'核对两份内容',exact:true}).click();await expect(page.locator('#comparison-current')).toHaveValue(expected);await expect(page.locator('#comparison-disk')).toHaveValue(disk);await page.locator('#export-compared-current').click();await expect.poll(async()=>(await snapshot())?.confirmedCopy?.filePath).toBe(target);expect(await fs.readFile(target,'utf8')).toBe('\ufeff'+expected);expect(await fs.readFile(file,'utf8')).toBe(disk);await backup();
-  const label=(await snapshot()).label,draft=(await page.evaluate(()=>window.documentDemo.listDrafts())).drafts.find(d=>d.label===label);expect(draft).toBeTruthy();await stop();await launch();await clickWorkspaceControl(page,'show-drafts');await page.locator(`[data-draft-id="${draft.id}"]`).getByRole('button',{name:'恢复副本'}).click();await check();expect((await snapshot()).originalSave).toBeNull();expect((await snapshot()).canUndo).toBe(false);await caret(page.locator('#editor .tiptap > p').first());await page.keyboard.insertText(' 恢复后继续');expected=expected.replace('Opening paragraph.'+(' abcdefghijklmnop').repeat(4)+' 本地保留','Opening paragraph.'+(' abcdefghijklmnop').repeat(4)+' 本地保留 恢复后继续');await check();await backup();
+  const beforeStop=await snapshot(),draft=(await page.evaluate(()=>window.documentDemo.listDrafts())).drafts.find(d=>d.label===beforeStop.label);
+  expect(draft).toBeTruthy();
+  const evidence={expected:digest(expected),expectedBytes:digest('\ufeff'+expected),beforeStop:digest(beforeStop.source),revision:beforeStop.revision};
+  let observing=false;
+  try {
+   expect(beforeStop.source).toBe(expected);
+   await stop();
+   evidence.onDisk=await draftEvidence(path.join(root,'drafts'),draft.id);
+   expect(evidence.onDisk).toMatchObject({revision:beforeStop.revision,hash:evidence.expectedBytes});
+   await launch();await observeInput(app,page,'q');observing=true;
+   await clickWorkspaceControl(page,'show-drafts');
+   await page.evaluate(()=>{window.draftClosed=new Promise(resolve=>
+     document.querySelector('#draft-dialog').addEventListener('close',()=>resolve(true),{once:true}));});
+   await page.locator(`[data-draft-id="${draft.id}"]`).getByRole('button',{name:'恢复副本'}).click();
+   await check();
+   expect(await snapshot()).toMatchObject({originalSave:null,canUndo:false,canRedo:false,revision:0,dirty:false});
+   // A queued dialog-close callback must not steal focus from the restored body.
+   await page.evaluate(()=>window.draftClosed);
+   await expect(page.locator('#editor .tiptap')).toBeFocused();
+  } finally {
+   if(observing)evidence.trace=await drainInput(app,page);
+   await fs.writeFile(info.outputPath('restore-receipts.json'),JSON.stringify(evidence,null,2));
+  }
+  expect(evidence.trace.receipts).toEqual([expect.objectContaining({operation:'restore-draft',ok:true,revision:0,sha256:evidence.expected})]);
+  await caret(page.locator('#editor .tiptap > p').first());await page.keyboard.insertText(' 恢复后继续');expected=expected.replace('Opening paragraph.'+(' abcdefghijklmnop').repeat(4)+' 本地保留','Opening paragraph.'+(' abcdefghijklmnop').repeat(4)+' 本地保留 恢复后继续');await check();await backup();
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());await page.screenshot({path:info.outputPath('daily-candidate.png')});expect(faults).toEqual([]);expect(network).toEqual([]);await fs.writeFile(info.outputPath('resource.json'),JSON.stringify(resource,null,2));passed=true;
- }catch(error){if(page){const status=await page.locator('#status').textContent(),warning=await page.locator('#viewer-status').textContent(),actual=await snapshot();let firstDifference=0;while(firstDifference<Math.min(expected.length,actual?.source?.length||0)&&expected[firstDifference]===actual.source[firstDifference])firstDifference++;console.error('daily-failure-observation:'+JSON.stringify({status:JSON.parse(status),warning,idleObservations,expectedUnits:expected.length,actualUnits:actual?.source?.length,firstDifference,context:actual?.source?.slice(Math.max(0,firstDifference-30),firstDifference+70)}));await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({expected,actual,status,warning,idleObservations},null,2));}throw error;}
+ }catch(error){if(page&&!page.isClosed()){const status=await page.locator('#status').textContent(),warning=await page.locator('#viewer-status').textContent(),actual=await snapshot();let firstDifference=0;while(firstDifference<Math.min(expected.length,actual?.source?.length||0)&&expected[firstDifference]===actual.source[firstDifference])firstDifference++;console.error('daily-failure-observation:'+JSON.stringify({status:JSON.parse(status),warning,idleObservations,expectedUnits:expected.length,actualUnits:actual?.source?.length,firstDifference,context:actual?.source?.slice(Math.max(0,firstDifference-30),firstDifference+70)}));await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({expected,actual,status,warning,idleObservations},null,2));}throw error;}
  finally{
   try{await stop(passed);}
   catch(error){passed=false;throw error;}

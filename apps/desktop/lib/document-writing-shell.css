@@ -87,6 +87,7 @@ body[data-document-viewer] .tiptap pre {max-width:100%;margin:1.3em 0;padding:16
 body[data-document-viewer] .tiptap pre.document-path-list {white-space:pre;overflow-wrap:normal;overflow-x:auto}
 body[data-document-viewer] .tiptap pre.document-path-list code {white-space:inherit}
 body[data-document-viewer] .tiptap [data-local-link]:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+body[data-document-viewer] .tiptap[contenteditable=false] [data-local-link] {cursor:pointer}
 body[data-document-viewer] .tiptap pre code {font:inherit;background:none;padding:0}
 #writing-footer {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:34px;flex:none;padding:0 20px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
 #writing-status {display:flex;align-items:center;gap:12px;min-width:0;height:33px;font-size:11px}
@@ -280,6 +281,8 @@ body[data-document-viewer] .document-image-reference.ProseMirror-selectednode { 
 #file-actions-content button:hover:enabled {background:var(--active)!important}
 #workflow-status {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#785d33}
 #workflow-status:empty {display:none}
+#local-link-status {min-width:0;color:var(--warning-ink);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#local-link-status:empty {position:absolute}
 #original-save-status[data-tone=success] {display:flex;align-items:center;gap:10px;width:calc(100% - 2 * var(--gutter));font-size:12px;margin:12px auto 0}
 #original-save-status[data-tone=success] p {margin:0}
 #original-save-status[data-tone=success] button {font-size:11px;border:0;background:transparent;padding:3px 7px;white-space:nowrap}
@@ -325,6 +328,10 @@ body[data-document-viewer] .brand-mark,body[data-document-viewer] .brand-mark sv
   box-shadow:0 2px 8px #20282012
 }
 #writing-toolbar:not(:has(#format-toolbar[data-contextual=true]:not([hidden]))) {display:none}
+#writing-workspace:has(> #table-tools:not([hidden])) > #writing-toolbar {
+  position:static;align-self:flex-start;margin:5px 8px;flex-wrap:wrap
+}
+#format-toolbar {flex-wrap:wrap;min-width:0}
 #document-header #save-original {background:transparent;color:var(--ink);border-color:transparent}
 #document-header #save-original:hover:enabled {background:var(--active)}
 #file-actions-content {max-height:calc(100dvh - 56px);overflow:auto}

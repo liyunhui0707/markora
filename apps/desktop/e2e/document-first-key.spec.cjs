@@ -4,8 +4,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 test('fresh first-key observations across mixed and near-capacity articles',async({},info)=>{
  test.setTimeout(180000);await fs.mkdir(info.outputDir,{recursive:true});
  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-first-key-evidence-')));
- const prose='Common article 中文😀 **bold *both* tail** [link](../guide.md "keep") and `code`. '.repeat(6);
- const mixed='# Stable candidate\n\nOpening paragraph.\n\n'+Array.from({length:300},(_,i)=>'## Part '+i+'\n\n'+prose+'\n\n'+(i%20===0?'- [X] List **word'+i+'**\n  continued text [link](target "keep")\n- [ ] Next\n\n> Quote **quote'+i+'**  \n> continued text\n\n':'')).join('')+'| 名称 | 值 |\n| --- | --- |\n| 中文内容 | 保留 |\n';
+ const {mixed}=require('./helpers/document-first-key.cjs');
  const paragraph='**bold *both* tail** '+('Synthetic paragraph 中文 🌿. ').repeat(24);
  const large='# Synthetic article\n\nOpening paragraph.\n\n'+Array.from({length:700},(_,i)=>`## Chapter ${i}\n\n${paragraph}\n\n`).join('')+'| Name | Value |\n| --- | --- |\n| 中文 | intact |\n\n> Preserved quote.\n\n```text\nprotected payload\n```\n';
  const plans=[{name:'mixed',source:mixed,targets:[['#editor .tiptap > p','Opening paragraph.',0],['#editor li strong','word0',0],['#editor blockquote strong','quote0',0]]},

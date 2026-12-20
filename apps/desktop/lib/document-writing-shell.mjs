@@ -31,7 +31,13 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     };
     byId('close-' + dialogId).onclick = close;
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-    dialog.addEventListener('close', () => { button.setAttribute('aria-expanded', 'false'); if (!actions.open && !doc.querySelector('dialog[open]')) byId('file-actions-toggle').focus(); });
+    dialog.addEventListener('close', () => {
+      button.setAttribute('aria-expanded', 'false');
+      // A successful restore may already have focused its new editor.
+      if (!actions.open && !doc.querySelector('dialog[open]') &&
+          (!doc.activeElement || doc.activeElement===doc.body || dialog.contains(doc.activeElement)))
+        byId('file-actions-toggle').focus();
+    });
   }
   const confirmation = byId('copy-confirm-dialog');
   confirmation.addEventListener('cancel', event => {
@@ -95,10 +101,9 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
       if (!rows.has(id)) {
         const button = doc.createElement('button'), label = doc.createElement('strong'), detail = doc.createElement('small');
         button.type = 'button'; button.className = 'session-row'; button.dataset.sessionId = id;
-        button.append(label, detail); button.onclick = async () => {
-          await navigate(id);
-          if(context().state?.confirmed?.sessionId===id && !blocked() && byId('original-save-status').hidden){info.open=true;positionInfo();}
-        };
+        button.append(label, detail);
+        // Only the active tab's summary discloses file details.
+        button.onclick = () => navigate(id);
         button.onpointerdown = event => { if (blocked()) event.preventDefault(); };
         const container = doc.createElement('div'), close = doc.createElement('button');
         container.className = 'document-tab'; close.className = 'tab-close'; close.type = 'button'; close.textContent = '×';

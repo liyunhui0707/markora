@@ -35,6 +35,34 @@ export function createSourceParser(parseFull) {
       if(n.children)pending.push(...n.children);
     }return false;
   }
+  // A single Space after emphasis can absorb a prefixed soft break or
+  // re-spell a hard break. Recognize just these two complete byte changes
+  // inside one paragraph. No generic newline, prefix or delimiter edit.
+  function boundaryBreak(node,raw,nextRaw,from){
+    if(raw.length>4096||nextRaw.length>4096)return null;
+    const list=node.type==='list',start=node.position.start.offset;
+    for(const row of node.children){
+      const p=list?row.children[0]:row;
+      if(p.type!=='paragraph'||from<p.position.start.offset||from>=p.position.end.offset)continue;
+      const prefix=raw.slice(0,p.position.start.offset-start).split(/\r\n|\r|\n/).at(-1);
+      const marker=list?prefix.match(/^([-+*] |\d{1,9}[.)] )(?:\[[xX ]\] )?$/)?.[1]:null;
+      if(list?!marker:prefix!=='> ')continue;
+      const continuation=list?' '.repeat(marker.length):'> ';
+      for(const [i,mark] of p.children.entries()){
+        const edge=mark.position.end.offset,at=edge-start;
+        if(!['strong','emphasis'].includes(mark.type)||from<edge||from>edge+1)continue;
+        if(mark.position.end.line!==p.position.start.line)continue;
+        const token=p.children[i+1],hard=token?.type==='break';
+        if(token?.position.start.offset!==edge||(!hard&&token.type!=='text'))continue;
+        const match=/^( {2}|\\)?(\r\n|\r|\n)( {2,11}|> )(?=[\p{L}\p{N}])/u.exec(raw.slice(at));
+        if(!match||hard!==!!match[1]||match[3]!==continuation)continue;
+        if(hard&&token.position.end.offset!==edge+match[1].length+match[2].length)continue;
+        const added=hard?' \\'+match[2]+match[3]:'  ';
+        if(nextRaw===raw.slice(0,at)+added+raw.slice(at+match[0].length))return hard?0:-1;
+      }
+    }
+    return null;
+  }
   function literalMargin(node,raw,nextRaw,before,source,from,to,end,oldMargin,newMargin){
     const last=node.children?.at(-1),changed=before.slice(from,to)+source.slice(from,end);
     // A bounded isolated single-line paragraph may change its ASCII-space
@@ -100,8 +128,7 @@ export function createSourceParser(parseFull) {
     const node = tree.children[index], start = node.position.start.offset, stop = node.position.end.offset;
     const raw = before.slice(start, stop), delta = source.length - before.length;
     const container=['list','blockquote'].includes(node.type);
-    if (!isolated(node, raw, before)||(container&&!ownsInlineChange(node,from,to))
-        ||/[\r\n]/.test(before.slice(from,to)+source.slice(from,end))) return null;
+    if (!isolated(node, raw, before)) return null;
     // Keep outer blank boundaries and all physical prefixes. References and
     // definitions cannot be introduced: unresolved bracket text, reference nodes,
     // HTML/code containers and changed block structure use the full parser.
@@ -111,11 +138,19 @@ export function createSourceParser(parseFull) {
       : !/^[\r\n]*$/.test(before.slice(stop))) return null;
     const nextRaw = source.slice(start, stop + delta);
     if (!nextRaw) return null;
+    let lineDelta=0;
+    if((container&&!ownsInlineChange(node,from,to))||/[\r\n]/.test(before.slice(from,to)+source.slice(from,end))){
+      if(!container)return null;
+      lineDelta=boundaryBreak(node,raw,nextRaw,from);
+      if(lineDelta===null)return null;
+    }
     const oldMargin=raw.match(/[ \t]*$/)[0],newMargin=nextRaw.match(/[ \t]*$/)[0];
     if(oldMargin!==newMargin&&!literalMargin(node,raw,nextRaw,before,source,from,to,end,oldMargin,newMargin))return null;
     const breaks=text=>text.match(/\r\n|\n|\r/g)||[];
-    if(JSON.stringify(breaks(raw))!==JSON.stringify(breaks(nextRaw)))return null;
-    const editedLine=node.position.start.line+breaks(raw.slice(0,from-start)).length;
+    const row=breaks(raw.slice(0,from-start)).length,expectedBreaks=breaks(raw);
+    if(lineDelta===-1)expectedBreaks.splice(row,1);
+    if(JSON.stringify(expectedBreaks)!==JSON.stringify(breaks(nextRaw)))return null;
+    const editedLine=node.position.start.line+row;
     const original=parseFull(raw);
     const point=p=>({...p,offset:p.offset+start,line:p.line+node.position.start.line-1});
     // List spread/lazy context can depend on text outside the owned range.
@@ -128,8 +163,11 @@ export function createSourceParser(parseFull) {
         ||JSON.stringify(shape(fragment.children[0]))!==JSON.stringify(shape(node))) return null;
     const replacement = translate(fragment.children[0], p => ({...p,
       offset: p.offset + start, line: p.line + node.position.start.line - 1}));
-    const shift = p => ({...p, offset: p.offset + delta,
-      column: p.column + (p.line === editedLine ? delta : 0)});
+    // A joined line shifts all later line numbers. Only EOF itself can be
+    // on that joined line, whose final column is known from the new fragment.
+    const shift = p => ({...p, offset: p.offset + delta,line:p.line+lineDelta,
+      column: lineDelta===-1&&p.line===editedLine+1 ? replacement.position.end.column
+        : p.column + (p.line === editedLine ? delta : 0)});
     // Every relocated object is frozen during construction; unchanged prefix
     // nodes already belong to the immutable cached tree. Avoid a second complete
     // freezing walk over the new suffix while retaining the cold-tree freeze below.

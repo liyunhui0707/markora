@@ -3,6 +3,7 @@ import {inlineTextNode} from './document-inline-leaf.mjs';
 import {splitArticleParts,articleNodes,renderArticleParts} from './document-article-source.mjs';
 import {inlineTarget} from './document-tree-edit.mjs';
 import {canonicalDocument} from './document-prose-range.mjs';
+import {equalProjection} from './document-projection-equal.mjs';
 import sourceEdits from './document-source-edit.js';
 // A closing emphasis delimiter cannot close after whitespace. This proves only
 // that ordinary trailing-Space spelling is invalid; the fallback below still
@@ -44,7 +45,11 @@ export function mapBoundarySpace(source,p,change,project){
  const nextParts=[...left,added,...right],raw=renderArticleParts(nextParts,source),next=source.slice(0,start)+raw+source.slice(end),patch=sourceEdits.sourceDifference(source,next);
  if(!patch.ok||patch.change.to-patch.change.from>4096||patch.change.insert.length>4096)return null;
  const expected=copyEditedBlock(p.doc,s.blockIndex);inlineTarget(expected,s).content=articleNodes(nextParts);
- const projection=project(next);if(JSON.stringify(canonicalDocument(expected))!==JSON.stringify(canonicalDocument(projection.doc)))return null;
+ // Identical full projections need no second pair of canonical trees. Keep
+ // the canonical comparison for adjacent equal-mark runs that PM coalesces.
+ const projection=project(next,{before:source,...patch.change});
+ if(!equalProjection(expected,projection.doc)
+    &&JSON.stringify(canonicalDocument(expected))!==JSON.stringify(canonicalDocument(projection.doc)))return null;
  return {ok:true,source:next,projection,change:patch.change,inverseSource:patch.inverse,structural:true,boundarySpace:true,spaceMarks:inlineTextNode(added).marks||[],selection:{from:from+insert.length,to:from+insert.length}};
 }
 import {copyEditedBlock} from './document-edit-projection.mjs';

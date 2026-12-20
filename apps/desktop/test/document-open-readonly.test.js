@@ -239,3 +239,77 @@ test('local link activation takes a current source position and never accepts a 
   assert.deepEqual(actions,[target]);
   assert.equal(f.snap(snapshot.sessionId).snapshot.source,source);
 });
+
+test('local links follow the rendered mark at each position, including mixed and reference text',async()=>{
+  const {getSchema}=await import('@tiptap/core');
+  const {documentEditorExtensions}=await import('../lib/document-editor-extensions.mjs');
+  const schema=getSchema(documentEditorExtensions());
+  const actions=[];
+  const f=fixture(false,{previewFile:(_win,file)=>actions.push(file),revealFile:file=>actions.push(file)});
+  const source=['😀 ~~旧~~ [删除线](./a.pdf) [**异**址](./b.pdf)', '[实体](./a.pdf) &amp;',
+    '$x$ [数学](./b.pdf) [$y$](./a.pdf)', '> [引用][ref]', '- ~~语法~~ [行](./a.pdf)',
+    '| 甲 | 乙 |\n| --- | --- |\n| &amp; | [表格](./b.pdf) |', '[ref]: ./b.pdf'].join('\n\n');
+  fs.writeFileSync(f.a,source);
+  for(const name of ['a.pdf','b.pdf'])fs.writeFileSync(path.join(path.dirname(f.a),name),'synthetic');
+  const {snapshot}=await f.open(f.a);
+  const request={operation:'visit-local-link',sessionId:snapshot.sessionId,expectedRevision:snapshot.revision};
+  const doc=schema.nodeFromJSON(projectSource(source).doc);
+  const targets=new Map();
+  doc.descendants((node,at)=>{
+    const mark=node.marks.find(m=>m.type.name==='link');
+    if(mark)for(let n=0;n<node.nodeSize;n++)targets.set(at+n,path.resolve(path.dirname(f.a),mark.attrs.href));
+  });
+  assert.equal(targets.size,'删除线异址实体数学x引用行表格'.length);
+  for(let position=0;position<=doc.content.size;position++){
+    const result=f.call({...request,position});
+    if(targets.has(position)){
+      assert.equal(result.ok,true,'link at '+position);
+      assert.deepEqual(actions.splice(0),[targets.get(position)]);
+    }else{
+      assert.equal(result.code,'link-unsupported','non-link at '+position);
+      assert.deepEqual(actions,[]);
+    }
+  }
+  assert.deepEqual(f.snap(snapshot.sessionId).snapshot,snapshot);
+});
+
+test('local path syntax refuses URLs, hidden names and ambiguous encodings before offering an action',()=>{
+  const {decodeLocalPath}=require('../lib/document-local-path');
+  for(const href of [null,'','http://example.invalid','https%3A%2F%2Fexample.invalid','file:///doc.pdf',
+    'target#x','target?q','//network','%2F%2Fnetwork','a%5Cb','a%00b','a%0Ab','%FF','./.hidden/x','a/%2ehidden'])
+    assert.equal(decodeLocalPath(href),null,String(href));
+  assert.equal(decodeLocalPath('../音频%20素材/样稿.pdf'),'../音频 素材/样稿.pdf');
+  assert.equal(decodeLocalPath('./%23%3F.pdf'),'./#?.pdf');
+});
+
+test('local-link status ignores late errors and successes, invalidation and changed revisions',async()=>{
+  const {createLocalLinkFeedback}=await import('../lib/document-local-link-view.mjs');
+  const pending=[],output={textContent:''};
+  const status=createLocalLinkFeedback(output,()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
+  const request=()=>status.request({sessionId:'first',expectedRevision:1,position:4});
+  async function complete(index,promise,ok){
+    pending[index].resolve(ok?{ok:true}:{ok:false,code:'link-missing'});
+    await promise;
+  }
+  const first=request(),second=request();
+  await complete(1,second,false);
+  await complete(0,first,true);
+  assert.equal(output.textContent,'链接目标已移动或删除。');
+  const third=request(),fourth=request();
+  await complete(3,fourth,true);
+  await complete(2,third,false);
+  assert.equal(output.textContent,'');
+  for(const snapshot of [{sessionId:'next',revision:1},{sessionId:'first',revision:2},null]){
+    const index=pending.length,work=request();
+    status.sync(snapshot);
+    await complete(index,work,false);
+    assert.equal(output.textContent,'');
+  }
+  const failed=request();
+  pending.at(-1).reject(new Error('disconnected'));
+  await failed;
+  status.sync({sessionId:'first',revision:1});
+  assert.equal(output.textContent,'暂时无法查看这个本地链接。');
+  status.clear();
+  assert.equal(output.textContent,'');
+});

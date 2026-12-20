@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { failure } = require('./document-contract');
+const { decodeLocalPath } = require('./document-local-path');
 
 const previewable = new Set(['.pdf', '.mp3', '.png', '.jpg', '.jpeg', '.json']);
 const inside = (base, file) => file.startsWith(base + path.sep);
@@ -12,12 +13,14 @@ const inside = (base, file) => file.startsWith(base + path.sep);
 function visitLocalLink({ source, projectSource, position, filePath, preview, reveal }) {
   if (!Number.isSafeInteger(position) || position < 0) return failure('invalid-request');
   if (!filePath) return failure('link-document-unbound');
-  const span = projectSource(source).spans.find(s => position >= s.from && position < s.to && s.link);
-  const href = span?.link.href;
-  if (typeof href !== 'string' || !href || /^(?:[a-z][a-z\d+.-]*:|\/\/)|[?#\\]/i.test(href)) return failure('link-unsupported');
+  const projection = projectSource(source);
+  const contains = span => position >= span.from && position < span.to;
+  const extended = projection.extended?.find(contains);
+  const href = extended ? extended.links?.find(contains)?.href
+    : projection.spans.find(contains)?.link?.href;
+  const decoded = decodeLocalPath(href);
+  if (!decoded) return failure('link-unsupported');
   try {
-    const decoded = decodeURIComponent(href);
-    if (/[\x00-\x1f\x7f\\]/.test(decoded) || decoded.startsWith('//')) return failure('link-unsupported');
     const base = path.dirname(filePath);
     const target = path.resolve(base, decoded);
     if ((!inside(os.homedir(), target) && !inside(base, target)) || target.split(path.sep).some(part => part.startsWith('.'))) return failure('link-unsupported');
