@@ -136,7 +136,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
         if(reuse){
           rememberLinked(opened.document);
           service.close(opened.document);
-          return {ok:true,reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(reuse.id,reuse.s)};
+          return {ok:true,code:'file-reused',reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(reuse.id,reuse.s)};
         }
         if(retainedVersion){service.close(opened.document);return failure('native-file-changed');}
         if(sessions.size>=8){service.close(opened.document);return failure('session-limit');}
@@ -160,7 +160,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
             && s.document.identity.ino === opened.document.identity.ino
             && s.document.originalBytes.equals(opened.document.originalBytes);
           service.close(opened.document);
-          return same ? { ok: true, reused: true, snapshot: snapshot(id, s) } : failure('native-file-changed');
+          return same ? { ok: true, code: 'file-reused', reused: true, snapshot: snapshot(id, s) } : failure('native-file-changed');
         }
         if (sessions.size >= 8) { service.close(opened.document); return failure('session-limit'); }
       }

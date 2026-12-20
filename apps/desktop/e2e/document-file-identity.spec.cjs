@@ -55,6 +55,13 @@ test('APFS aliases opened first or during typing keep one writer and one automat
     expect((await snap()).autoSaveError).toBeNull();
     const recentNames=()=>page.evaluate(async()=>(await window.documentDemo.listRecents()).entries.map(e=>e.label));
     await expect.poll(recentNames).toEqual(['Résumé.md']);
+    // Background file checks can replace both successful status codes quickly.
+    await page.evaluate(()=>{
+      const status=document.querySelector('#status');
+      window.fileStates=[];
+      new MutationObserver(()=>window.fileStates.push(JSON.parse(status.textContent).editingCode))
+        .observe(status,{childList:true,characterData:true,subtree:true});
+    });
     await page.locator('#open-file').click();
     await expect(page.locator('.document-tab')).toHaveCount(1);
     expect((await snap()).sessionId).toBe(first.sessionId);
@@ -63,6 +70,10 @@ test('APFS aliases opened first or during typing keep one writer and one automat
     await page.locator('#draft-name-input').fill('Café');
     await page.locator('#name-apply').click();
     await expect(page.locator('#document-name')).toHaveText('Café.md');
+    const receipt=await page.evaluate(()=>window.fileStates);
+    expect(receipt).not.toContain('sync-unknown');
+    expect(receipt).toContain('file-reused');
+    expect(receipt).toContain('file-renamed');
     await expect.poll(recentNames).toEqual(['Café.md']);
     const renamed=path.join(vault,'Café.md');
     expect((await snap()).originalSave.filePath).toBe(renamed);

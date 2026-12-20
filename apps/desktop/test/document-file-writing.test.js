@@ -41,6 +41,7 @@ test('native spelling owns one writing session, recents and dirty history even w
  assert.equal(s.label,name);
  f.choose(file);
  const again=await f.call({operation:'open-file'});
+ assert.equal(again.code,'file-reused');
  assert.equal(again.reused,true);assert.equal(again.snapshot.sessionId,s.sessionId);
  assert.equal(again.snapshot.source,local.source);assert(again.snapshot.canUndo);
  assert.equal(f.call({operation:'list-recents'}).entries.length,1);
