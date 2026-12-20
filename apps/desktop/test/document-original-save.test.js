@@ -133,6 +133,9 @@ test('unbound temporary documents have no linked path; opening at session capaci
 
 test('a full recovery catalog cannot block a verified original save or clean close',async()=>{
  const f=sessionFixture(async()=>true,{openForWriting:true,automaticFiles:true});
+ // Release the writer, retaining its recovery record. A concurrent copy of
+ // this same file is deliberately independent and cannot exercise Save.
+ assert.equal((await f.call({operation:'close-document',sessionId:f.draft.sessionId,expectedRevision:0})).closed,true);
  const store=require('../lib/document-draft-store').createDraftStore(path.join(f.root,'drafts'));
  for(let i=store.list().capacity.active;i<32;i++){
    assert(store.save({id:store.newId(),label:'existing '+i,revision:0,bytes:Buffer.from('keep')}).ok);
@@ -140,6 +143,8 @@ test('a full recovery catalog cannot block a verified original save or clean clo
  const opened=f.service.open(f.file).document;
  const ro=f.manager.provision(f.win,opened,'Second',{readOnly:true});
  const second=f.call({operation:'edit-copy',sessionId:ro,expectedRevision:0,expectedSha256:hash(f.bytes)}).snapshot;
+ assert.equal(second.originalSave.filePath,f.file);
+ assert.equal(store.list().capacity.active,32);
  const id=second.sessionId;
  assert(f.call({operation:'source-edit',sessionId:id,expectedRevision:0,from:0,to:0,insert:'追加'}).ok);
  f.manager.flushDrafts();

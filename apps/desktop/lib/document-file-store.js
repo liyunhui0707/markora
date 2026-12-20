@@ -85,13 +85,18 @@ function createDocumentFileStore({ fs = nativeFs, unsafeExperimentalRoot, isolat
   }
 
   function missingAtBoundPath(base, cause) {
-    if (cause.code !== 'ENOENT' || cause.path !== base.filePath) return false;
+    if (cause.code !== 'ENOENT') return false;
     try {
       const parent = path.dirname(base.filePath);
       const real = process.platform === 'darwin' && fs === nativeFs ? fs.realpathSync.native : fs.realpathSync;
-      return real(path.dirname(base.requestedPath)) === parent
+      // read() looks up the supplied basename before resolving its disk spelling.
+      // An alias may therefore be the exact leaf that failed the first lstat.
+      const requested = path.join(fs.realpathSync(path.dirname(base.requestedPath)), path.basename(base.requestedPath));
+      return (cause.path === base.filePath || cause.path === requested)
+        && real(path.dirname(base.requestedPath)) === parent
         && String(fs.statSync(parent, { bigint: true }).dev) === base.identity.dev
-        && !fs.lstatSync(base.filePath, { throwIfNoEntry: false });
+        && !fs.lstatSync(base.filePath, { throwIfNoEntry: false })
+        && (requested === base.filePath || !fs.lstatSync(requested, { throwIfNoEntry: false }));
     } catch { return false; }
   }
 

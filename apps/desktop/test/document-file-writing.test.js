@@ -58,6 +58,35 @@ test('identical bytes and names in different directories never coalesce',async()
  assert.notEqual(first.snapshot.sessionId,second.snapshot.sessionId);
  assert.equal(second.snapshot.originalSave.filePath,other);
 });
+test('editing a linked disk preview makes an independent copy while another writer owns the target',async()=>{
+ const f=fixture({automaticFiles:true}),first=(await f.call({operation:'open-file'})).snapshot;
+ const view=f.call({operation:'open-linked-file',sessionId:first.sessionId,expectedRevision:first.revision}).snapshot;
+ assert.equal(view.readOnly,true);
+ const copy=f.call({operation:'edit-copy',sessionId:view.sessionId,expectedRevision:view.revision,expectedSha256:view.editCopySha256}).snapshot;
+ assert.equal(copy.source,first.source);
+ assert.equal(copy.originalSave,null);assert.equal(copy.linkedFile,null);
+ const changed=edit(f,copy,'Independent ');
+ assert.equal((await f.call({operation:'save-original',sessionId:copy.sessionId,expectedRevision:changed.revision})).ok,false);
+ assert.equal(f.writer.calls,0);
+ const reopened=(await f.call({operation:'open-file'})).snapshot;
+ assert.equal(reopened.sessionId,first.sessionId);assert.equal(reopened.source,first.source);
+ assert.equal(reopened.originalSave.stopped,false);assert.deepEqual(fs.readFileSync(f.file),f.bytes);
+});
+test('only a proven missing leaf after an alias open is classified as missing, even at first refresh',t=>{
+ const {root,bytes}=fixture(),name=path.join(root,'Résultat.md'),alias=name.normalize('NFD');
+ fs.writeFileSync(name,bytes,{flag:'wx'});
+ if(!fs.existsSync(alias)||fs.statSync(name).ino!==fs.statSync(alias).ino)return t.skip('volume distinguishes Unicode spellings');
+ const store=createDocumentFileStore(),base=store.read(alias);
+ fs.renameSync(name,name+'.retained');
+ let cause;
+ try{store.read(alias);}catch(e){cause=e;}
+ assert.equal(cause.code,'ENOENT');
+ assert.equal(store.missingAtBoundPath(base,cause),true);
+ assert.equal(store.missingAtBoundPath(base,{code:'ENOENT',path:alias+'.other'}),false);
+ assert.equal(store.missingAtBoundPath(base,{code:'EACCES',path:name}),false);
+ fs.writeFileSync(name,'Replacement',{flag:'wx'});
+ assert.equal(store.missingAtBoundPath(base,cause),false);
+});
 test('automatic reopen prefers the active writer over a retained conflict and a second comparison cannot fork it',async()=>{
  const f=fixture({automaticFiles:true}),old=(await f.call({operation:'open-file'})).snapshot;
  const local=edit(f,old,'Local ');fs.writeFileSync(f.file,'Disk');

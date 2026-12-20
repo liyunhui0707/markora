@@ -6,7 +6,7 @@ const {failure}=require('./document-contract');
 // Observations never rebase the draft, clear a stopped save or restore write authority.
 function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
  const comparisons=new WeakMap();
- const target=s=>s?.origin?.snapshot||(!s?.syntheticTemporary?s?.snapshot:null);
+ const target=s=>s?.origin?.snapshot||(!s?.syntheticTemporary&&!s?.unlinkedTemporary?s?.snapshot:null);
  const code=e=>['ENOENT','ENOTDIR'].includes(e.code)?'file-unavailable'
   :['EACCES','EPERM'].includes(e.code)?'read-failed'
   :['unsupported-file','unsupported-size','unsupported-path','external-change'].includes(e.code)?e.code:'read-failed';

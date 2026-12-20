@@ -173,6 +173,14 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
     const result = openPath(event, binding, entry.filePath, entry);
     return result.ok || result.code === 'session-limit' ? result : failure('recent-file-unavailable');
   }
+  function hasLiveWriter(target) {
+    if (!target) return false;
+    for (const s of sessions.values()) {
+      const origin = s.temporary && service.getOriginalState?.(s.document);
+      if (origin?.filePath === target && !origin.stopped) return true;
+    }
+    return false;
+  }
   function newTemporary(binding, source = null, isAuthorized = () => true, recovery = null, directFile = false) {
     if (typeof createTemporary !== 'function') return failure('temporary-unavailable');
     if (sessions.size >= 8) return failure('session-limit');
@@ -191,7 +199,10 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       const id = provision(binding.win, opened.document, label, { temporary: true });createdId=id;sessions.get(id).fileDocument=directFile;
       backups?.attach(opened.document, label, recovery, directFile);
       if(directFile) enableAutomatic(id,sessions.get(id));
-      if(source?.readOnly&&!directFile)service.bindOriginal?.(opened.document,source.document);
+      // A user can ask for an editable copy of a disk preview even when the
+      // original is already writable. Keep that copy independent in this case.
+      if(source?.readOnly && !directFile && !hasLiveWriter(service.getLinkedFile?.(source.document)?.filePath ?? source.document.filePath))
+        service.bindOriginal?.(opened.document,source.document);
       return { ok: true, snapshot: snapshot(id, sessions.get(id)) };
     } catch { if(createdId){const s=sessions.get(createdId);if(s)invalidate(createdId,s);}return failure('temporary-create-failed'); }
     finally { if (opened?.document && ![...sessions.values()].some(s => s.document === opened.document)) service.close(opened.document); }
@@ -407,10 +418,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       if(!opened.ok)return failure(opened.code||'comparison-stale');
       if(authorizedBinding(event)!==binding||sessions.get(id)!==s)return failure('unknown-session');
       const target=service.getLinkedFile(opened.document).filePath;
-      for(const other of sessions.values()){
-        const origin=service.getOriginalState(other.document);
-        if(origin?.filePath===target&&!origin.stopped)return failure('file-already-open');
-      }
+      if(hasLiveWriter(target))return failure('file-already-open');
       images?.open(opened.document);
       const result=newTemporary(binding,{document:opened.document,label:path.basename(opened.document.filePath)+' · 磁盘新版',readOnly:true},()=>authorizedBinding(event)===binding&&sessions.get(id)===s,null,true);
       if(result.ok){try{recentFiles?.remember(opened.document);}catch{/* Verified navigation is separate from writing. */}}

@@ -25,7 +25,9 @@ function createDocumentService(options = {}) {
   }
 
   function open(filePath, options = {}) {
-    if (!record(options, ['parse', 'maxBytes', 'syntheticTemporary'])
+    if (!record(options, ['parse', 'maxBytes', 'syntheticTemporary', 'unlinkedTemporary'])
+        || (options.unlinkedTemporary !== undefined && typeof options.unlinkedTemporary !== 'boolean')
+        || (options.unlinkedTemporary && options.syntheticTemporary)
         || (options.syntheticTemporary !== undefined && typeof options.syntheticTemporary !== 'boolean')) return failure('invalid-options');
     try {
       if (options.syntheticTemporary) store.authorizeSynthetic(filePath);
@@ -40,7 +42,8 @@ function createDocumentService(options = {}) {
   function openSnapshot(snapshot, options = {}) {
     const { document, acceptSaved, acceptReload } = createDocumentModel({ filePath: snapshot.requestedPath, bytes: snapshot.bytes, identity: snapshot.identity });
     sessions.set(document, { snapshot, acceptSaved, acceptReload, saving: false, state: 'not-submitted', committed: false,
-      pending: false, unverified: false, lastCode: null, syntheticTemporary: options.syntheticTemporary === true, copy: null });
+      pending: false, unverified: false, lastCode: null, syntheticTemporary: options.syntheticTemporary === true,
+      unlinkedTemporary: options.unlinkedTemporary === true, copy: null });
     if (!document.encoding) return { ok: false, status: 'blocked', code: 'unsupported-encoding', document };
     if (options.parse !== undefined) {
       if(document.text.length>MAX_SOURCE_UNITS)return {ok:false,status:'blocked',code:'unsupported-length',document};
@@ -348,7 +351,7 @@ function createDocumentService(options = {}) {
 
   function bindOriginal(document, original) {
     const s=sessions.get(document),from=sessions.get(original);
-    if(!originalWriter||!s?.syntheticTemporary||!from||from.syntheticTemporary||document.blocked)return false;
+    if(!originalWriter||!s?.syntheticTemporary||!from||from.syntheticTemporary||from.unlinkedTemporary||document.blocked)return false;
     if(!document.bytesForSave().equals(from.snapshot.bytes))return false;
     s.origin={snapshot:from.snapshot,receipt:null,stopped:false};pinOriginal(s);return true;
   }

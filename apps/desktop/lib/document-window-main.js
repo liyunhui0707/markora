@@ -145,7 +145,10 @@ app.whenReady().then(async () => {
       // Trusted main-owned bytes only: empty document or independent copy of an opened snapshot.
       const file = path.join(testCopies ? process.cwd() : root, `temporary-${++temporaryNumber}.md`);
       fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
-      const opened = service.open(file, { parse: projectSource, maxBytes: MAX_DOCUMENT_BYTES, ...(testCopies ? { syntheticTemporary: true } : {}) });
+      // A temporary backing file in read-only mode is never a linked original.
+      // Keep it separate from the explicitly authorized copy/export capability.
+      const opened = service.open(file, { parse: projectSource, maxBytes: MAX_DOCUMENT_BYTES,
+        ...(testCopies ? { syntheticTemporary: true } : { unlinkedTemporary: true }) });
       return opened;
     } : null,
     chooseFile: readOnlyWindow ? async win => {
