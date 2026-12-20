@@ -53,6 +53,8 @@ test('APFS aliases opened first or during typing keep one writer and one automat
     }).toEqual({disk:'\ufeff'+text+'\r\n',error:null,stopped:false});
     await expect.poll(async()=> (await snap()).dirty).toBe(false);
     expect((await snap()).autoSaveError).toBeNull();
+    const recentNames=()=>page.evaluate(async()=>(await window.documentDemo.listRecents()).entries.map(e=>e.label));
+    await expect.poll(recentNames).toEqual(['Résumé.md']);
     await page.locator('#open-file').click();
     await expect(page.locator('.document-tab')).toHaveCount(1);
     expect((await snap()).sessionId).toBe(first.sessionId);
@@ -61,10 +63,20 @@ test('APFS aliases opened first or during typing keep one writer and one automat
     await page.locator('#draft-name-input').fill('Café');
     await page.locator('#name-apply').click();
     await expect(page.locator('#document-name')).toHaveText('Café.md');
+    await expect.poll(recentNames).toEqual(['Café.md']);
     const renamed=path.join(vault,'Café.md');
     expect((await snap()).originalSave.filePath).toBe(renamed);
     expect(await fs.readFile(renamed,'utf8')).toBe('\ufeff'+text+'\r\n');
     await expect(fs.stat(file)).rejects.toHaveProperty('code','ENOENT');
+    await page.locator('.document-tab .tab-close').click();
+    await expect(page.locator('.document-tab')).toHaveCount(0);
+    await page.locator('#welcome-recents').click();
+    await expect(page.locator('#recent-list button strong')).toHaveText(['Café.md']);
+    await page.locator('#recent-list button').click();
+    await expect(page.locator('.document-tab')).toHaveCount(1);
+    const reopened=await snap();
+    expect(reopened.sessionId).not.toBe(first.sessionId);
+    expect(reopened).toMatchObject({source:text+'\r\n',dirty:false,originalSave:{filePath:renamed,stopped:false}});
     expect(errors).toEqual([]);
     await fs.writeFile(info.outputPath('identity.json'),JSON.stringify({spellings:existing.length+1,text,oneWriter:true,confirmed:true}));
   } finally {await closeDocumentApp(app,{page,evidencePath:info.outputPath('quit.json')});}

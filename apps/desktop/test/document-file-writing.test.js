@@ -50,6 +50,29 @@ test('native spelling owns one writing session, recents and dirty history even w
  assert.equal(native.snapshot.sessionId,s.sessionId);assert.equal(native.snapshot.source,local.source);
  assert.deepEqual(fs.readFileSync(file),f.bytes);
 });
+test('a save exchanging the inode after reopening an alias keeps one usable recent entry',async t=>{
+ const f=fixture(),alias=f.file.replace(/\.md$/,'.MD');
+ if(!fs.existsSync(alias)||fs.statSync(alias).ino!==fs.statSync(f.file).ino)return t.skip('case-sensitive volume');
+ const before=fs.statSync(f.file).ino;
+ const first=(await f.call({operation:'open-file'})).snapshot,local=edit(f,first,'Updated ');
+ f.choose(alias);
+ assert.equal((await f.call({operation:'open-file'})).snapshot.sessionId,first.sessionId);
+ const replace=f.writer.replace;
+ f.writer.replace=async function(request){
+   // Keep the displaced original in the fixture and create a new inode.
+   fs.renameSync(f.file,path.join(f.root,'displaced.md'));
+   return replace.call(this,request);
+ };
+ const saved=await f.call({operation:'save-original',sessionId:first.sessionId,expectedRevision:local.revision});
+ assert.equal(saved.ok,true);
+ assert.notEqual(fs.statSync(f.file).ino,before);
+ const {entries}=f.call({operation:'list-recents'});
+ assert.deepEqual(entries.map(e=>e.label),[path.basename(f.file)]);
+ const reopened=await f.call({operation:'open-recent',recentId:entries[0].id});
+ assert.equal(reopened.snapshot.sessionId,first.sessionId);
+ assert.equal(reopened.snapshot.source,local.source);
+ assert(reopened.snapshot.canUndo);
+});
 test('identical bytes and names in different directories never coalesce',async()=>{
  const f=fixture(),first=await f.call({operation:'open-file'});
  const dir=path.join(f.root,'second');fs.mkdirSync(dir);

@@ -134,7 +134,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
           if(priority>rank){rank=priority;reuse={id,s};}
         }
         if(reuse){
-          try{recentFiles?.remember(opened.document);}catch{/* Navigation only. */}
+          rememberLinked(opened.document);
           service.close(opened.document);
           return {ok:true,reused:true,openedForWriting:true,...(recent?{recentId:recent.id}:{}),snapshot:snapshot(reuse.id,reuse.s)};
         }
@@ -142,7 +142,11 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
         if(sessions.size>=8){service.close(opened.document);return failure('session-limit');}
         images?.open(opened.document);
         const result=newTemporary(binding,{document:opened.document,label:path.basename(target),readOnly:true},()=>authorizedBinding(event)===binding,null,true);
-        if(result.ok){try{recentFiles?.remember(opened.document);}catch{/* Navigation history never controls opening. */}service.close(opened.document);return {...result,openedForWriting:true,...(recent?{recentId:recent.id}:{})};}
+        if(result.ok){
+          rememberLinked(opened.document);
+          service.close(opened.document);
+          return {...result,openedForWriting:true,...(recent?{recentId:recent.id}:{})};
+        }
         // A failed isolated/bound copy must not take away a readable original.
       }
       if (native && !openForWriting) {
@@ -162,7 +166,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       }
       images?.open(opened.document);
       const id = provision(binding.win, opened.document, path.basename(file), { readOnly: true });
-      try { recentFiles?.remember(opened.document); } catch { /* A history failure cannot undo a valid open. */ }
+      rememberLinked(opened.document);
       return { ok: true, ...(recent ? { recentId: recent.id } : {}), snapshot: snapshot(id, sessions.get(id)) };
     } catch { service.close(opened.document); return failure('open-failed'); }
   }
@@ -313,7 +317,13 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       }
       return result;
   }
-  function rememberLinked(document){try{const verified=service.navigationRecord?.(document);if(verified)recentFiles?.remember(verified);}catch{/* A catalog failure never changes a successful file operation. */}}
+  function rememberLinked(document){
+    if(!recentFiles)return;
+    try{
+      const verified=service.navigationRecord?.(document);
+      if(verified)recentFiles.remember(verified);
+    }catch{/* A catalog failure never changes a successful file operation. */}
+  }
   async function persistentCopy(event, binding, id, s, payload) {
     if (!allowTestCopies || !s.temporary || typeof chooseCopy !== 'function') return failure('persistent-copy-unavailable');
     s.copying = true;
@@ -421,7 +431,7 @@ function createDocumentSessions({ service, projectSource, mapTextEdit, mapFormat
       if(hasLiveWriter(target))return failure('file-already-open');
       images?.open(opened.document);
       const result=newTemporary(binding,{document:opened.document,label:path.basename(opened.document.filePath)+' · 磁盘新版',readOnly:true},()=>authorizedBinding(event)===binding&&sessions.get(id)===s,null,true);
-      if(result.ok){try{recentFiles?.remember(opened.document);}catch{/* Verified navigation is separate from writing. */}}
+      if(result.ok)rememberLinked(opened.document);
       return {...result,sessionId:id,requestRevision:payload.expectedRevision,comparisonToken:payload.comparisonToken,...(result.ok?{openedForWriting:true}:{})};
     }catch{return failure('comparison-open-failed');}finally{s.copying=false;if(opened?.document)service.close(opened.document);}
   }
