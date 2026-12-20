@@ -18,4 +18,15 @@ async function settleNativeCaret(node){
   console.error('native-selection-fence:'+JSON.stringify(await node.evaluate(n=>{const v=n.closest('.tiptap').editor.view;return {pm:v.state.selection.toJSON(),documentFocus:document.hasFocus(),viewFocus:v.hasFocus(),suppressing:v.domObserver.suppressingSelectionUpdates,mouseDown:!!v.input.mouseDown};}).catch(()=>null)));throw error;
  }
 }
-module.exports={focusNativeWindow,settleNativeCaret};
+// After a click, the DOM and PM caret may agree while PM's 20 ms deferred
+// focus sync is still pending. Wait for the observer to see that same caret
+// before the driver changes the browser selection. Never retry the gesture.
+async function settleFocusedCaret(node){
+ await settleNativeCaret(node);
+ await expect.poll(()=>node.evaluate(n=>{
+  const v=n.closest('.tiptap').editor.view;
+  return Date.now()-v.input.lastFocus>20 && !v.input.mouseDown &&
+   !v.domObserver.suppressingSelectionUpdates && v.domObserver.currentSelection.eq(v.domSelectionRange());
+ })).toBe(true);
+}
+module.exports={focusNativeWindow,settleNativeCaret,settleFocusedCaret};
