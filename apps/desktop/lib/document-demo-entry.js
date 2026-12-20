@@ -315,10 +315,33 @@ function protectOpaqueBlocks(state) {
   // Do not let native IME start editing them only to lose its end event when
   // the source-range gate rejects/redraws that mutation. The gate remains final.
   state.doc.descendants((node, pos) => {
+    if (node.type.name === 'codeBlock' && node.attrs.sourceEditable && [null, 'text'].includes(node.attrs.language)
+        && node.textContent.startsWith('/') && node.textContent.split('\n').every(line => line.startsWith('/'))) {
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'document-path-list' }));
+    }
     if (node.type.name === 'codeBlock' && !node.attrs.sourceEditable) decorations.push(Decoration.node(pos, pos + node.nodeSize,
       { contenteditable: 'false', 'aria-readonly': 'true', title: '此 Markdown 块暂不支持编辑，原文已保留。' }));
   });
   return DecorationSet.create(state.doc, decorations);
+}
+function visitDocumentLink(view, event, keyboard = false) {
+  const link = event.target.closest?.('.document-source-link[data-local-link]');
+  if (!event.isTrusted || !link || (!keyboard && (event.button !== 0 || (!readOnlyDocument() && !event.metaKey)))
+      || event.shiftKey || event.altKey || event.ctrlKey) return false;
+  if (!keyboard && !event.metaKey && !view.dom.ownerDocument.getSelection()?.isCollapsed) return false;
+  event.preventDefault();
+  const active = controller, state = active?.state();
+  if (!state || loading || switching || activeInvalid() || view.composing || state.pending || state.composing
+      || state.locked || state.historyPending || state.compositionInvalid || state.source !== state.confirmed.source) return true;
+  const {sessionId, revision} = state.confirmed;
+  const position = view.posAtDOM(link, 0);
+  void api.visitLocalLink({sessionId, expectedRevision:revision, position}).then(result => {
+    if (controller !== active || active.state().confirmed.revision !== revision || result.ok) return;
+    const messages = {'link-missing':'链接目标已移动或删除。','link-document-unbound':'请先将文档保存到本地，再打开相对链接。',
+      'link-unsupported':'这个链接目标不支持本地查看。','document-busy':'文档正在处理操作，请稍后再试。'};
+    viewerStatus(messages[result.code] || '暂时无法查看这个本地链接。', true);
+  });
+  return true;
 }
 function finishCompositionForPointer(view, event) {
   const s = controller?.state();
@@ -368,11 +391,13 @@ function install(snapshot, selection) {
         handleDoubleClickOn:(_view,_pos,node,nodePos,event)=>['documentPreview','inlineDocumentPreview'].includes(node.type.name)&&!event.target.closest('button')&&openCurrentBlock(nodePos),
         handleDOMEvents: {
         click: (view,event)=>{
+          if (visitDocumentLink(view, event)) return true;
           const button=event.target.closest?.('[data-preview-jump]');
           if(!button)return false;
           event.preventDefault();followPreviewJump(button,view.dom,viewerStatus);return true;
         },
         keydown: (view, event) => {
+          if (event.key === 'Enter' && !event.repeat && !event.isComposing && visitDocumentLink(view, event, true)) return true;
           const jump=event.target.closest?.('button[data-preview-jump]');
           if(jump&&['Enter',' '].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey
               &&!event.isComposing&&!view.composing&&!controller?.state().composing){
@@ -397,6 +422,12 @@ function install(snapshot, selection) {
         },
         mousedown: (view,event)=>{
           if(finishCompositionForPointer(view,event))return true;
+          // ProseMirror uses Cmd-mousedown for node selection. Keep the link and
+          // its position stable through mouseup when the gesture requests a preview.
+          if (event.button === 0 && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey
+              && event.target.closest?.('.document-source-link[data-local-link]') && !view.composing) {
+            event.preventDefault(); return true;
+          }
           // Selecting the enclosing PM atom on mouseup can replace the button
           // between mousedown and click. Navigation owns this pointer gesture.
           if(event.button===0&&event.target.closest?.('button[data-preview-jump]')&&!view.composing&&!controller?.state().composing){

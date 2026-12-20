@@ -65805,6 +65805,12 @@ ${prefix2}
       return ["span", {
         "data-document-link": "",
         class: "document-source-link",
+        ...mark2.attrs.href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)|[?#\\]/i.test(mark2.attrs.href) ? {
+          "data-local-link": "",
+          role: "link",
+          tabindex: "0",
+          title: (mark2.attrs.title || mark2.attrs.href) + "\n\u53EA\u8BFB\u65F6\u70B9\u6309\uFF0C\u7F16\u8F91\u65F6\u6309\u4F4F \u2318 \u70B9\u6309\u67E5\u770B\u672C\u5730\u76EE\u6807"
+        } : {},
         "data-source-href": mark2.attrs.href,
         "data-source-title": mark2.attrs.title
       }, 0];
@@ -68291,6 +68297,9 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
   function protectOpaqueBlocks(state) {
     const decorations2 = [];
     state.doc.descendants((node2, pos) => {
+      if (node2.type.name === "codeBlock" && node2.attrs.sourceEditable && [null, "text"].includes(node2.attrs.language) && node2.textContent.startsWith("/") && node2.textContent.split("\n").every((line) => line.startsWith("/"))) {
+        decorations2.push(Decoration.node(pos, pos + node2.nodeSize, { class: "document-path-list" }));
+      }
       if (node2.type.name === "codeBlock" && !node2.attrs.sourceEditable) decorations2.push(Decoration.node(
         pos,
         pos + node2.nodeSize,
@@ -68298,6 +68307,27 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
       ));
     });
     return DecorationSet.create(state.doc, decorations2);
+  }
+  function visitDocumentLink(view, event, keyboard = false) {
+    const link2 = event.target.closest?.(".document-source-link[data-local-link]");
+    if (!event.isTrusted || !link2 || !keyboard && (event.button !== 0 || !readOnlyDocument() && !event.metaKey) || event.shiftKey || event.altKey || event.ctrlKey) return false;
+    if (!keyboard && !event.metaKey && !view.dom.ownerDocument.getSelection()?.isCollapsed) return false;
+    event.preventDefault();
+    const active = controller, state = active?.state();
+    if (!state || loading2 || switching || activeInvalid() || view.composing || state.pending || state.composing || state.locked || state.historyPending || state.compositionInvalid || state.source !== state.confirmed.source) return true;
+    const { sessionId, revision } = state.confirmed;
+    const position2 = view.posAtDOM(link2, 0);
+    void api.visitLocalLink({ sessionId, expectedRevision: revision, position: position2 }).then((result) => {
+      if (controller !== active || active.state().confirmed.revision !== revision || result.ok) return;
+      const messages2 = {
+        "link-missing": "\u94FE\u63A5\u76EE\u6807\u5DF2\u79FB\u52A8\u6216\u5220\u9664\u3002",
+        "link-document-unbound": "\u8BF7\u5148\u5C06\u6587\u6863\u4FDD\u5B58\u5230\u672C\u5730\uFF0C\u518D\u6253\u5F00\u76F8\u5BF9\u94FE\u63A5\u3002",
+        "link-unsupported": "\u8FD9\u4E2A\u94FE\u63A5\u76EE\u6807\u4E0D\u652F\u6301\u672C\u5730\u67E5\u770B\u3002",
+        "document-busy": "\u6587\u6863\u6B63\u5728\u5904\u7406\u64CD\u4F5C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"
+      };
+      viewerStatus(messages2[result.code] || "\u6682\u65F6\u65E0\u6CD5\u67E5\u770B\u8FD9\u4E2A\u672C\u5730\u94FE\u63A5\u3002", true);
+    });
+    return true;
   }
   function finishCompositionForPointer(view, event) {
     const s = controller?.state();
@@ -68367,6 +68397,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
           handleDoubleClickOn: (_view, _pos, node2, nodePos, event) => ["documentPreview", "inlineDocumentPreview"].includes(node2.type.name) && !event.target.closest("button") && openCurrentBlock(nodePos),
           handleDOMEvents: {
             click: (view, event) => {
+              if (visitDocumentLink(view, event)) return true;
               const button = event.target.closest?.("[data-preview-jump]");
               if (!button) return false;
               event.preventDefault();
@@ -68374,6 +68405,7 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
               return true;
             },
             keydown: (view, event) => {
+              if (event.key === "Enter" && !event.repeat && !event.isComposing && visitDocumentLink(view, event, true)) return true;
               const jump = event.target.closest?.("button[data-preview-jump]");
               if (jump && ["Enter", " "].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && !view.composing && !controller?.state().composing) {
                 event.preventDefault();
@@ -68401,6 +68433,10 @@ ${r.visibleText ?? "[unavailable]"}` : ""}`).join("\n\n----\n\n");
             },
             mousedown: (view, event) => {
               if (finishCompositionForPointer(view, event)) return true;
+              if (event.button === 0 && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey && event.target.closest?.(".document-source-link[data-local-link]") && !view.composing) {
+                event.preventDefault();
+                return true;
+              }
               if (event.button === 0 && event.target.closest?.("button[data-preview-jump]") && !view.composing && !controller?.state().composing) {
                 event.preventDefault();
                 return true;

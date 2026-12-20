@@ -84,6 +84,9 @@ body[data-document-viewer] .tiptap li {padding-left:.2em}
 body[data-document-viewer] .tiptap li p {margin:0}
 body[data-document-viewer] .tiptap li::marker {color:var(--muted)}
 body[data-document-viewer] .tiptap pre {max-width:100%;margin:1.3em 0;padding:16px 18px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:#59645a;font:13px/1.8 ui-monospace,"SFMono-Regular",Menlo,"PingFang SC",monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+body[data-document-viewer] .tiptap pre.document-path-list {white-space:pre;overflow-wrap:normal;overflow-x:auto}
+body[data-document-viewer] .tiptap pre.document-path-list code {white-space:inherit}
+body[data-document-viewer] .tiptap [data-local-link]:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 body[data-document-viewer] .tiptap pre code {font:inherit;background:none;padding:0}
 #writing-footer {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:34px;flex:none;padding:0 20px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
 #writing-status {display:flex;align-items:center;gap:12px;min-width:0;height:33px;font-size:11px}

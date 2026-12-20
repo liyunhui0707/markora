@@ -46,7 +46,7 @@ const request = async (operation, data = {}) => {
   const standardOpening=operation==='open-file';
   const newFile=operation==='new-file';
   const writingSnapshot=r=>r.openedForWriting===true?r.snapshot?.temporary===true&&r.snapshot.readOnly===false&&r.snapshot.originalSave?.available===true&&typeof r.snapshot.linkedFile?.filePath==='string'&&r.snapshot.originalSave.filePath===r.snapshot.linkedFile.filePath:r.openedForWriting===undefined&&r.snapshot?.readOnly===true&&r.snapshot.temporary!==true;
-  const linkedAction=['locate-moved-file','inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
+  const linkedAction=['visit-local-link','locate-moved-file','inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
   const originalSaving=operation==='save-original';
   const forking = operation === 'edit-copy' || operation === 'restore-draft';
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
@@ -245,6 +245,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   editComparedFile: data => request('edit-compared-file',data),
   inspectLinkedFile: data => request('inspect-linked-file',data),
   openLinkedFile: data => request('open-linked-file',data),
+  visitLocalLink: data => request('visit-local-link',data),
   revealLinkedFile: data => request('reveal-linked-file',data),
   saveOriginal: data => request('save-original',data),
   offloadSaveRecovery: data => request('offload-save-recovery',data),

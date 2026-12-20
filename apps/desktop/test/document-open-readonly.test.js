@@ -5,7 +5,7 @@ const {createDocumentService}=require('../lib/document-service');
 const {createDocumentSessions}=require('../lib/document-session-ipc');
 let projectSource,mapTextEdit;
 test.before(async()=>{({projectSource,mapTextEdit}=await import('../lib/document-source-map.mjs'));});
-function fixture(temporary = false){
+function fixture(temporary = false, linkActions = {}){
   const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'document-open-unit-')));
   const a=path.join(root,'ProjectA','x.md'),b=path.join(root,'Notes','Y.md');
   fs.mkdirSync(path.dirname(a));fs.mkdirSync(path.dirname(b));
@@ -22,7 +22,7 @@ function fixture(temporary = false){
   Object.assign(wc,{mainFrame:frame,isDestroyed:()=>false,getURL:()=>frame.url,send:()=>{}});
   Object.assign(win,{webContents:wc,isDestroyed:()=>false});
   const choices=[],events=[],event={sender:wc,senderFrame:frame};let pickerCalls=0;
-  const manager=createDocumentSessions({service,projectSource,mapTextEdit,windowFor:s=>s===wc?win:null,
+  const manager=createDocumentSessions({service,projectSource,mapTextEdit,...linkActions,windowFor:s=>s===wc?win:null,
     createTemporary: temporary ? (bytes = Buffer.alloc(0)) => { const file=path.join(root,'temporary-'+reads.length+'.md'); fs.writeFileSync(file,bytes,{flag:'wx'}); return service.open(file,{maxBytes:524288}); } : null,
     chooseFile:async owner=>{assert.equal(owner,win);pickerCalls++;const item=choices.shift();return typeof item==='function'?item():item;}});
   manager.grant(win,frame.url);
@@ -215,4 +215,27 @@ test('failed or invalidated trusted copy creation never publishes authority or c
     }
     assert.deepEqual(fs.readFileSync(f.a), bytes);
   }
+});
+
+test('local link activation takes a current source position and never accepts a caller path',async()=>{
+  const actions=[];
+  const f=fixture(false,{previewFile:(_win,file)=>actions.push(file),revealFile:file=>actions.push(file)});
+  const source='[sample](./audio%20demo.mp3) [web](https://example.invalid/a) [broken](./missing.pdf) [alias](./alias.mp3)';
+  fs.writeFileSync(f.a,source);
+  const target=path.join(path.dirname(f.a),'audio demo.mp3');
+  fs.writeFileSync(target,'synthetic');
+  fs.symlinkSync(target,path.join(path.dirname(f.a),'alias.mp3'));
+  const {snapshot}=await f.open(f.a);
+  const request={operation:'visit-local-link',sessionId:snapshot.sessionId,expectedRevision:snapshot.revision};
+  const at=label=>projectSource(source).spans.find(s=>s.text===label).from;
+  const position=at('sample');
+  assert.equal(f.call({...request,position,filePath:target}).code,'invalid-request');
+  assert.equal(f.call({...request,position,expectedRevision:1}).code,'stale-revision');
+  assert.equal(f.call({...request,position:at('web')}).code,'link-unsupported');
+  assert.equal(f.call({...request,position:at('alias')}).code,'link-unsupported');
+  assert.equal(f.call({...request,position:at('broken')}).code,'link-missing');
+  assert.deepEqual(actions,[]);
+  assert.deepEqual(f.call({...request,position}),{ok:true,sessionId:snapshot.sessionId,requestRevision:0});
+  assert.deepEqual(actions,[target]);
+  assert.equal(f.snap(snapshot.sessionId).snapshot.source,source);
 });

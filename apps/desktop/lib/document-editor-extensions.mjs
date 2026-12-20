@@ -17,6 +17,9 @@ const SourceLink = Mark.create({
   parseHTML() { return [{ tag: 'span[data-document-link]' }]; },
   renderHTML({ mark }) { return ['span', {
     'data-document-link': '', class: 'document-source-link',
+    ...(mark.attrs.href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)|[?#\\]/i.test(mark.attrs.href) ? {
+      'data-local-link':'', role:'link', tabindex:'0', title:(mark.attrs.title || mark.attrs.href) + '\n只读时点按，编辑时按住 ⌘ 点按查看本地目标',
+    } : {}),
     'data-source-href': mark.attrs.href, 'data-source-title': mark.attrs.title,
   }, 0]; },
 });
