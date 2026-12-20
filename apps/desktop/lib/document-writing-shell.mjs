@@ -1,5 +1,23 @@
 import {canNavigatePaused} from './document-action-intent.mjs';
 import {filePresentation} from './document-file-presentation.mjs';
+// Keep the end of long filenames distinguishable in narrow tabs. Splitting
+// only at grapheme boundaries preserves emoji and combining characters.
+const segmenter = new Intl.Segmenter(undefined,{granularity:'grapheme'});
+function tabLabel(label, name) {
+  if (label.dataset.tabName === name && label.textContent === name) return;
+  label.dataset.tabName = name;
+  label.textContent = name;
+  const stem = name.replace(/\.md$/i,'');
+  if (stem.length < 8) return;
+  const parts = Array.from(segmenter.segment(stem));
+  if (parts.length < 8) return;
+  const split = parts.at(-3).index;
+  const start = label.ownerDocument.createElement('span'), end = label.ownerDocument.createElement('span');
+  start.textContent = name.slice(0,split);
+  end.textContent = name.slice(split);
+  label.textContent = '';
+  label.append(start,end);
+}
 // Presentation only: session authority, edits, composition and writes stay in their controllers.
 export function createWritingShell({ byId, context, refreshDrafts = () => {}, reading = null, sourceView = null }) {
   let enabled = false, previousSession = null;
@@ -121,8 +139,9 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
         rows.set(id, { container, button, label, detail, close });
       }
       const { button, label, detail } = rows.get(id), m = metadata.get(id);
-      if (label.textContent !== option.textContent) label.textContent = option.textContent;
+      tabLabel(label,option.textContent);
       const current = String(id === confirmed?.sessionId);
+      if(current==='true')tabLabel(byId('document-name'),option.textContent);
       if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
       button.disabled = !!((c.run?(c.loading||(c.state?.locked&&!canNavigatePaused(c.state))||c.state?.composing||c.state?.compositionInvalid||c.state?.historyPending):blocked()) || select.disabled || c.unavailable?.(id));
       const detailText = c.unavailable?.(id) ? '会话已不可用' : c.pendingSession === id ? '正在切换…'
@@ -155,6 +174,7 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
     byId('show-drafts').disabled = !!blocked() || byId('draft-recovery-panel').hidden;
     byId('show-details').disabled = !!blocked() || !s;
     byId('empty-new').disabled = !!blocked() || byId('new-temporary').disabled;
+    byId('welcome-drafts').disabled = byId('show-drafts').disabled;
     // A confirmed snapshot can be presented many times while later keys are in flight.
     let count = characterCounts.get(current);
     if (current && count === undefined) {
@@ -180,6 +200,8 @@ export function createWritingShell({ byId, context, refreshDrafts = () => {}, re
   }
   return { sync, closePanels, configure() {
     enabled = true;
+    byId('welcome-drafts').onclick = () => byId('show-drafts').click();
+    byId('welcome-recents').onclick = () => byId('show-recents').click();
     byId('writing-app').hidden = false;
     byId('titlebar-actions').append(byId('new-temporary'), byId('open-file'));
     byId('file-actions-content').prepend(byId('save-original'),byId('show-drafts'));

@@ -57,7 +57,7 @@ body[data-document-viewer] .icon-button {display:inline-flex;align-items:center;
 #document-info summary svg {width:10px;height:10px;color:var(--muted)}
 .document-info-panel {position:absolute;top:calc(100% + 13px);left:0;width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 8px 30px #26312824;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
 #document-full-name {margin:0 0 8px;font-size:14px;font-weight:600}
-#document-location {margin:0 0 12px;color:var(--muted);user-select:text}
+#document-location {margin:0 0 12px;color:var(--muted);user-select:text;overflow-wrap:anywhere;word-break:break-all}
 #document-switcher select {width:100%;margin:0 0 14px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:12px}
 .document-info-note {margin:0;padding-top:12px;border-top:1px solid var(--line);color:var(--muted)}
 #writing-toolbar {height:44px;display:flex;align-items:center;flex:none;padding:0 24px;border-bottom:1px solid var(--line)}
@@ -369,6 +369,10 @@ body[data-document-state=empty] #empty-state {flex:1;justify-content:center;alig
 #session-list .session-row,#session-list #document-info summary {background:transparent;border:0;box-shadow:none;padding:6px 3px 6px 9px;text-align:left;min-width:0}
 #session-list .session-row strong,#document-name {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 12px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}
 #session-list .session-row::before {display:none}
+#session-list :is(.session-row strong,#document-name):has(> span) {display:flex;align-items:baseline}
+#session-list :is(.session-row strong,#document-name) > span:first-child {min-width:0;overflow:hidden;text-overflow:ellipsis}
+#session-list :is(.session-row strong,#document-name) > span:last-child {flex:none;max-width:62%;overflow:hidden}
+#session-list .document-tab:has(strong > span) {min-width:124px}
 #session-list .tab-close {flex:none;width:20px;height:22px;line-height:1;padding:0;margin:0 2px 0 0;border:0;background:transparent;color:var(--muted);font-size:16px}
 #session-list .tab-close:hover {background:var(--line);color:var(--ink)}
 #document-info .document-info-panel {position:fixed;top:47px;left:clamp(8px,var(--panel-left,8px),calc(100vw - 352px));box-sizing:border-box;width:min(344px,calc(100vw - 16px));z-index:12}
@@ -382,6 +386,10 @@ body[data-document-state=empty] #empty-state {padding-bottom:clamp(48px,12vh,140
 #empty-state .welcome-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(100%,368px)}
 #empty-state .welcome-actions button {display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:15px;border:1px solid var(--line);border-radius:12px;font-size:14px;min-width:0}
 #empty-state .welcome-actions svg {flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+#empty-state .welcome-history:has(button:not([hidden])) {display:flex;gap:10px;margin-top:16px}
+#empty-state .welcome-history button {font-size:12px;padding:5px 10px;color:var(--accent);border-color:transparent;background:transparent}
+#empty-state .welcome-history button:hover:enabled {background:var(--active)}
+#document-scroll:has(#startup-recovery:not([hidden])) #welcome-drafts {display:none}
 @media(max-width:450px){.titlebar-brand .brand-name{display:none}.document-tab{min-width:62px}#empty-state .welcome-actions{grid-template-columns:1fr;max-width:210px}}
 #save-original {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%203h13l4%204v14H3V3zM7%203v6h9V3M7%2021v-8h10v8%22/%3E%3C/svg%3E")}
 #show-drafts {--menu-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2013l4-9h10l4%209v7H3zM3%2013h6l2%203h2l2-3h6%22/%3E%3C/svg%3E")}

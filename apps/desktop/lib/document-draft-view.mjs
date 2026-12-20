@@ -94,6 +94,7 @@ export function createDraftView({ api, byId, context, restore }) {
     try {
       const result = await api.listDrafts();
       if (sequence !== refreshSequence || busy) return;
+      byId('welcome-drafts').hidden = !result.ok || !result.drafts.some(row=>row.recoverable);
       cancel();
       const panel = byId('draft-recovery-list'), archive = byId('draft-archive-list');
       panel.replaceChildren(); archive.replaceChildren();

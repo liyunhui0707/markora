@@ -9,6 +9,7 @@ export function createRecentView({ api, byId, context, open }) {
   };
   function sync() {
     for (const id of ['show-recents', 'refresh-recents', 'clear-recents']) byId(id).disabled = !enabled || !!blocked();
+    byId('welcome-recents').disabled = byId('show-recents').disabled;
     for (const button of byId('recent-list').querySelectorAll('button')) button.disabled = !!blocked() || button.dataset.unavailable === 'true';
   }
   function close() { dialog.close(); byId('show-recents').setAttribute('aria-expanded', 'false'); }
@@ -26,11 +27,13 @@ export function createRecentView({ api, byId, context, open }) {
     parent.append(button); return button;
   }
   async function refresh() {
-    if (!enabled || busy || !dialog.open) return;
+    if (!enabled || busy || (!dialog.open && context().state)) return;
     const serial = ++sequence; refreshing = true; sync();
     try {
       const recent = await api.listRecents();
       if (serial !== sequence) return;
+      byId('welcome-recents').hidden = !recent.ok || !recent.entries.length;
+      if (!dialog.open) return;
       const panel = byId('recent-list');
       panel.replaceChildren();
       const entries = recent.ok ? recent.entries : [];
@@ -65,5 +68,5 @@ export function createRecentView({ api, byId, context, open }) {
     finally { busy = false; sync(); await refresh(); }
     if (!ok) byId('recent-status').textContent = '清空结果未确认，记录保留，不自动重试。Markdown 文件未改变。';
   };
-  return { sync, refresh, configure(data) { openForWriting=data.openForWriting===true;enabled = true; sync(); } };
+  return { sync, refresh, configure(data) { openForWriting=data.openForWriting===true;enabled = true; sync(); void refresh(); } };
 }

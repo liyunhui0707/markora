@@ -91,6 +91,10 @@
 <output id="viewer-status" role="status" aria-live="polite"><span id="viewer-status-message">打开 Markdown 或新建草稿开始。</span><button id="viewer-edit-source" type="button" hidden>源码编辑</button></output>
 <section id="empty-state" hidden aria-label="Markdown 文件">
   <div class="welcome-actions"><button id="empty-new" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h12l5 5v21H8zM19 3v7h6M12 19h9m-4.5-4.5v9"/></svg>新建 Markdown</button><button id="empty-open" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12V7h10l3 4h13v4M3 13h27l-4 13H6z"/></svg>打开 Markdown</button></div>
+  <div class="welcome-history">
+    <button type="button" id="welcome-recents" aria-haspopup="dialog" hidden>最近文档</button>
+    <button type="button" id="welcome-drafts" aria-haspopup="dialog" hidden>恢复草稿…</button>
+  </div>
 </section>
 <div class="developer-only"><p>Developer experiment · synthetic documents · memory edits only. Unsupported syntax is displayed as read-only source.</p>
 <button id="connect" disabled>Connect synthetic documents</button><select id="documents" aria-label="Synthetic documents"></select>

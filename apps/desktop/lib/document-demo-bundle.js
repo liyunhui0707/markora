@@ -67122,6 +67122,22 @@ SHA-256: ${last.sha256}` : "";
   }
 
   // lib/document-writing-shell.mjs
+  var segmenter2 = new Intl.Segmenter(void 0, { granularity: "grapheme" });
+  function tabLabel(label, name2) {
+    if (label.dataset.tabName === name2 && label.textContent === name2) return;
+    label.dataset.tabName = name2;
+    label.textContent = name2;
+    const stem = name2.replace(/\.md$/i, "");
+    if (stem.length < 8) return;
+    const parts = Array.from(segmenter2.segment(stem));
+    if (parts.length < 8) return;
+    const split4 = parts.at(-3).index;
+    const start = label.ownerDocument.createElement("span"), end = label.ownerDocument.createElement("span");
+    start.textContent = name2.slice(0, split4);
+    end.textContent = name2.slice(split4);
+    label.textContent = "";
+    label.append(start, end);
+  }
   function createWritingShell({ byId: byId2, context, refreshDrafts = () => {
   }, reading = null, sourceView: sourceView2 = null }) {
     let enabled = false, previousSession = null;
@@ -67274,8 +67290,9 @@ SHA-256: ${last.sha256}` : "";
           rows.set(id2, { container: container2, button: button2, label: label2, detail: detail2, close: close3 });
         }
         const { button, label, detail } = rows.get(id2), m = metadata.get(id2);
-        if (label.textContent !== option.textContent) label.textContent = option.textContent;
+        tabLabel(label, option.textContent);
         const current = String(id2 === confirmed?.sessionId);
+        if (current === "true") tabLabel(byId2("document-name"), option.textContent);
         if (button.getAttribute("aria-current") !== current) button.setAttribute("aria-current", current);
         button.disabled = !!((c.run ? c.loading || c.state?.locked && !canNavigatePaused(c.state) || c.state?.composing || c.state?.compositionInvalid || c.state?.historyPending : blocked()) || select.disabled || c.unavailable?.(id2));
         const detailText = c.unavailable?.(id2) ? "\u4F1A\u8BDD\u5DF2\u4E0D\u53EF\u7528" : c.pendingSession === id2 ? "\u6B63\u5728\u5207\u6362\u2026" : m?.detail || (m?.temporary ? "\u72EC\u7ACB\u8349\u7A3F" : m?.readOnly ? "\u539F\u6587\u53EA\u8BFB" : "\u5DF2\u6253\u5F00\u6587\u6863");
@@ -67310,6 +67327,7 @@ SHA-256: ${last.sha256}` : "";
       byId2("show-drafts").disabled = !!blocked() || byId2("draft-recovery-panel").hidden;
       byId2("show-details").disabled = !!blocked() || !s;
       byId2("empty-new").disabled = !!blocked() || byId2("new-temporary").disabled;
+      byId2("welcome-drafts").disabled = byId2("show-drafts").disabled;
       let count2 = characterCounts.get(current);
       if (current && count2 === void 0) {
         count2 = current.source.replace(/\s/gu, "").length.toLocaleString();
@@ -67339,6 +67357,8 @@ SHA-256: ${last.sha256}` : "";
     }
     return { sync, closePanels, configure() {
       enabled = true;
+      byId2("welcome-drafts").onclick = () => byId2("show-drafts").click();
+      byId2("welcome-recents").onclick = () => byId2("show-recents").click();
       byId2("writing-app").hidden = false;
       byId2("titlebar-actions").append(byId2("new-temporary"), byId2("open-file"));
       byId2("file-actions-content").prepend(byId2("save-original"), byId2("show-drafts"));
@@ -67378,6 +67398,7 @@ SHA-256: ${last.sha256}` : "";
     };
     function sync() {
       for (const id2 of ["show-recents", "refresh-recents", "clear-recents"]) byId2(id2).disabled = !enabled || !!blocked();
+      byId2("welcome-recents").disabled = byId2("show-recents").disabled;
       for (const button of byId2("recent-list").querySelectorAll("button")) button.disabled = !!blocked() || button.dataset.unavailable === "true";
     }
     function close2() {
@@ -67414,13 +67435,15 @@ SHA-256: ${last.sha256}` : "";
       return button;
     }
     async function refresh() {
-      if (!enabled || busy || !dialog.open) return;
+      if (!enabled || busy || !dialog.open && context().state) return;
       const serial = ++sequence;
       refreshing = true;
       sync();
       try {
         const recent = await api2.listRecents();
         if (serial !== sequence) return;
+        byId2("welcome-recents").hidden = !recent.ok || !recent.entries.length;
+        if (!dialog.open) return;
         const panel = byId2("recent-list");
         panel.replaceChildren();
         const entries = recent.ok ? recent.entries : [];
@@ -67476,6 +67499,7 @@ SHA-256: ${last.sha256}` : "";
       openForWriting = data2.openForWriting === true;
       enabled = true;
       sync();
+      void refresh();
     } };
   }
 
@@ -67608,6 +67632,7 @@ SHA-256: ${last.sha256}` : "";
       try {
         const result = await api2.listDrafts();
         if (sequence !== refreshSequence || busy) return;
+        byId2("welcome-drafts").hidden = !result.ok || !result.drafts.some((row) => row.recoverable);
         cancel();
         const panel = byId2("draft-recovery-list"), archive = byId2("draft-archive-list");
         panel.replaceChildren();
