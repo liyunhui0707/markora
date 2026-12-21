@@ -1,5 +1,5 @@
 const {clickWorkspaceControl} = require('./helpers/document-workspace-control.cjs');
-const {focusNativeWindow,settleNativeCaret}=require('./helpers/document-native-selection.cjs');
+const {focusNativeWindow,settleFocusedCaret}=require('./helpers/document-native-selection.cjs');
 const {createMarkdownCopy}=require('./helpers/document-file-actions.cjs');
 const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
@@ -22,7 +22,7 @@ test('formatted inline workflow: marks, link panel, history, source, save/export
  async function stop(){if(app){await app.close();app=null;const e=await exit;exits.push(e);expect(e).toEqual({code:0,signal:null});}}
  async function select(node,word,caret=null){
   await expect(page.locator('dialog[open]')).toHaveCount(0);await node.click();
-  await page.locator('#editor .tiptap').focus();await expect(page.locator('#editor .tiptap')).toBeFocused();await settleNativeCaret(node);
+  await page.locator('#editor .tiptap').focus();await expect(page.locator('#editor .tiptap')).toBeFocused();await settleFocusedCaret(node);
   const wanted=await node.evaluate((node,{word,caret})=>{
    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),nodes=[];let n;while(n=walker.nextNode())nodes.push(n);
    const i=node.textContent.indexOf(word);if(i<0)throw Error('synthetic text not found');
@@ -39,7 +39,15 @@ test('formatted inline workflow: marks, link panel, history, source, save/export
  try{
   await launch();await page.locator('#empty-open').click();await check();
   const heading=page.locator('#editor .tiptap > h1');
-  await select(heading,'code');await clickWorkspaceControl(page,'format-italic');expected=expected.replace('**`code`**','**_`code`_**');await check();
+  await select(heading,'code');
+  await expect.poll(()=>page.evaluate(()=>getSelection().toString())).toBe('code');
+  await page.keyboard.press('ArrowLeft');
+  for(let i=0;i<4;i++)await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(()=>heading.evaluate(n=>{
+   const {from,to}=n.closest('.tiptap').editor.state.selection;
+   return {from,to,dom:getSelection().toString()};
+  })).toEqual({from:1,to:5,dom:'code'});
+  await clickWorkspaceControl(page,'format-italic');expected=expected.replace('**`code`**','**_`code`_**');await check();
   const marked=expected;await clickWorkspaceControl(page,'format-undo');expected=source;await check();await clickWorkspaceControl(page,'format-redo');expected=marked;await check();
   const create=page.locator('#editor .tiptap > p').filter({hasText:'Create'});
   await select(create,'word');await clickWorkspaceControl(page,'format-link');

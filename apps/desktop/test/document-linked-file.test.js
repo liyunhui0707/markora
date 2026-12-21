@@ -7,6 +7,16 @@ function fixture(){
  const service=createDocumentService(),original=service.open(file).document;
  return {root,file,bytes,service,original};
 }
+test('read-only mode temporary backing files do not grant linked or export authority',()=>{
+ const f=fixture(),s=f.service,d=s.open(f.file,{unlinkedTemporary:true}).document;
+ assert.equal(s.getLinkedFile(d),null);
+ assert.equal(s.getOriginalState(d),null);
+ assert.equal(s.openLinkedFile(d).code,'linked-file-unavailable');
+ assert.equal(s.inspectLinkedFile(d).code,'linked-file-unavailable');
+ assert.equal(s.navigationRecord(d),null);
+ assert.equal(s.open(f.file,{unlinkedTemporary:true,syntheticTemporary:true}).code,'invalid-options');
+ assert.deepEqual(fs.readFileSync(f.file),f.bytes);
+});
 test('read-only linked inspection and fresh disk open retain original bytes and grant no write',()=>{
  const f=fixture();assert.equal(f.service.getLinkedFile(f.original).baselineSha256,hash(f.bytes));assert.equal(f.service.inspectLinkedFile(f.original).ok,true);
  assert.equal(f.service.getLinkedFile(f.original).checked.state,'unchanged');

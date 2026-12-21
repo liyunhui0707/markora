@@ -5,13 +5,13 @@ const {createDocumentService}=require('../lib/document-service'),{createDocument
 const {createDocumentSessions}=require('../lib/document-session-ipc'),{createDraftStore}=require('../lib/document-draft-store'),{createNativeOpenQueue}=require('../lib/document-native-open');
 const hash=b=>createHash('sha256').update(b).digest('hex'),initial=process.cwd();let projectSource,mapTextEdit;
 test.before(async()=>({projectSource,mapTextEdit}=await import('../lib/document-source-map.mjs')));test.after(()=>process.chdir(initial));
-function fixture({writing=true,writerAvailable=true,confirm}={}){
+function fixture({writing=true,writerAvailable=true,automaticFiles=false,confirm}={}){
  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'document-safe-create-writing-')));process.chdir(root);
  const file=path.join(root,'中文 文件.md'),bytes=Buffer.from('\ufefffirst.\r\n\r\nsecond.\r\n');fs.writeFileSync(file,bytes,{mode:0o600});
  const writer={calls:0,async replace({bytes,revision}){this.calls++;fs.writeFileSync(file,bytes);return {ok:true,state:'saved-confirmed',committed:true,revision,sha256:hash(bytes),identity:createDocumentFileStore().read(file).identity,recordId:randomUUID()};},acknowledge(){},list(){return {ok:true,records:[]};}};
  const service=createDocumentService({isolatedCreateRoot:root,...(writerAvailable?{originalWriter:writer}:{})}),win=new EventEmitter(),wc=new EventEmitter(),frame={url:'file:///synthetic/writing.html'},queue=createNativeOpenQueue(),recentFiles=require('../lib/document-recent-files').createRecentFiles(path.join(root,'recents'));let count=0,consent=true,chosen=file,closeRequests=0;
  Object.assign(wc,{mainFrame:frame,isDestroyed:()=>false,getURL:()=>frame.url,send(){}});Object.assign(win,{webContents:wc,isDestroyed:()=>false});
- const manager=createDocumentSessions({service,projectSource,mapTextEdit,windowFor:s=>s===wc?win:null,openForWriting:writing,draftStore:createDraftStore(path.join(root,'drafts')),nativeOpens:queue,recentFiles,
+ const manager=createDocumentSessions({service,projectSource,mapTextEdit,windowFor:s=>s===wc?win:null,openForWriting:writing,automaticFiles,draftStore:createDraftStore(path.join(root,'drafts')),nativeOpens:queue,recentFiles,
   confirmClose:async(...args)=>{closeRequests++;return confirm ? confirm(...args) : true;},chooseFile:async()=>({canceled:false,filePaths:[chosen]}),confirmOriginalSave:async()=>consent,createTemporary:bytes=>{const p=path.join(root,'temp-'+(++count)+'.md');fs.writeFileSync(p,bytes,{flag:'wx',mode:0o600});return service.open(p,{syntheticTemporary:true});}});
  manager.grant(win,frame.url);const event={sender:wc,senderFrame:frame},call=payload=>manager.request(event,payload);test.after(()=>win.emit('closed'));
  return {root,file,bytes,writer,manager,queue,win,wc,frame,call,consent:v=>consent=v,choose:v=>chosen=v,closeRequests:()=>closeRequests};
@@ -30,6 +30,100 @@ test('reopening and Finder repeated opens reuse current writing/history, includi
  for(let i=0;i<7;i++)assert(f.call({operation:'new-temporary'}).ok);assert.equal(f.call({operation:'list'}).sessions.length,8);
  f.queue.enqueue(f.file);const entry=f.queue.list().requests[0],native=f.call({operation:'open-native-file',requestId:entry.id});assert.equal(native.ok,true);assert.equal(native.openedForWriting,true);assert.equal(native.snapshot.sessionId,s.sessionId);assert.equal(native.snapshot.source,changed.source);
  const other=path.join(f.root,'other.md');fs.writeFileSync(other,'other');f.choose(other);assert.equal((await f.call({operation:'open-file'})).code,'session-limit');assert.deepEqual(fs.readFileSync(f.file),f.bytes);
+});
+test('native spelling owns one writing session, recents and dirty history even when the first open is an alias',async t=>{
+ const f=fixture(),name='Résumé.md',file=path.join(f.root,name),alias=file.normalize('NFD');
+ fs.writeFileSync(file,f.bytes,{flag:'wx'});
+ if(!fs.existsSync(alias)||fs.statSync(file).ino!==fs.statSync(alias).ino)return t.skip('volume distinguishes Unicode spellings');
+ f.choose(alias);
+ const s=(await f.call({operation:'open-file'})).snapshot,local=edit(f,s,'Keep ');
+ assert.equal(s.originalSave.filePath,file);
+ assert.equal(s.label,name);
+ f.choose(file);
+ const again=await f.call({operation:'open-file'});
+ assert.equal(again.code,'file-reused');
+ assert.equal(again.reused,true);assert.equal(again.snapshot.sessionId,s.sessionId);
+ assert.equal(again.snapshot.source,local.source);assert(again.snapshot.canUndo);
+ assert.equal(f.call({operation:'list-recents'}).entries.length,1);
+ for(let i=0;i<7;i++)assert(f.call({operation:'new-temporary'}).ok);
+ f.queue.enqueue(alias);const request=f.queue.list().requests[0];
+ const native=f.call({operation:'open-native-file',requestId:request.id});
+ assert.equal(native.snapshot.sessionId,s.sessionId);assert.equal(native.snapshot.source,local.source);
+ assert.deepEqual(fs.readFileSync(file),f.bytes);
+});
+test('a save exchanging the inode after reopening an alias keeps one usable recent entry',async t=>{
+ const f=fixture(),alias=f.file.replace(/\.md$/,'.MD');
+ if(!fs.existsSync(alias)||fs.statSync(alias).ino!==fs.statSync(f.file).ino)return t.skip('case-sensitive volume');
+ const before=fs.statSync(f.file).ino;
+ const first=(await f.call({operation:'open-file'})).snapshot,local=edit(f,first,'Updated ');
+ f.choose(alias);
+ assert.equal((await f.call({operation:'open-file'})).snapshot.sessionId,first.sessionId);
+ const replace=f.writer.replace;
+ f.writer.replace=async function(request){
+   // Keep the displaced original in the fixture and create a new inode.
+   fs.renameSync(f.file,path.join(f.root,'displaced.md'));
+   return replace.call(this,request);
+ };
+ const saved=await f.call({operation:'save-original',sessionId:first.sessionId,expectedRevision:local.revision});
+ assert.equal(saved.ok,true);
+ assert.notEqual(fs.statSync(f.file).ino,before);
+ const {entries}=f.call({operation:'list-recents'});
+ assert.deepEqual(entries.map(e=>e.label),[path.basename(f.file)]);
+ const reopened=await f.call({operation:'open-recent',recentId:entries[0].id});
+ assert.equal(reopened.snapshot.sessionId,first.sessionId);
+ assert.equal(reopened.snapshot.source,local.source);
+ assert(reopened.snapshot.canUndo);
+});
+test('identical bytes and names in different directories never coalesce',async()=>{
+ const f=fixture(),first=await f.call({operation:'open-file'});
+ const dir=path.join(f.root,'second');fs.mkdirSync(dir);
+ const other=path.join(dir,path.basename(f.file));fs.writeFileSync(other,f.bytes,{flag:'wx'});
+ f.choose(other);const second=await f.call({operation:'open-file'});
+ assert.notEqual(first.snapshot.sessionId,second.snapshot.sessionId);
+ assert.equal(second.snapshot.originalSave.filePath,other);
+});
+test('editing a linked disk preview makes an independent copy while another writer owns the target',async()=>{
+ const f=fixture({automaticFiles:true}),first=(await f.call({operation:'open-file'})).snapshot;
+ const view=f.call({operation:'open-linked-file',sessionId:first.sessionId,expectedRevision:first.revision}).snapshot;
+ assert.equal(view.readOnly,true);
+ const copy=f.call({operation:'edit-copy',sessionId:view.sessionId,expectedRevision:view.revision,expectedSha256:view.editCopySha256}).snapshot;
+ assert.equal(copy.source,first.source);
+ assert.equal(copy.originalSave,null);assert.equal(copy.linkedFile,null);
+ const changed=edit(f,copy,'Independent ');
+ assert.equal((await f.call({operation:'save-original',sessionId:copy.sessionId,expectedRevision:changed.revision})).ok,false);
+ assert.equal(f.writer.calls,0);
+ const reopened=(await f.call({operation:'open-file'})).snapshot;
+ assert.equal(reopened.sessionId,first.sessionId);assert.equal(reopened.source,first.source);
+ assert.equal(reopened.originalSave.stopped,false);assert.deepEqual(fs.readFileSync(f.file),f.bytes);
+});
+test('only a proven missing leaf after an alias open is classified as missing, even at first refresh',t=>{
+ const {root,bytes}=fixture(),name=path.join(root,'Résultat.md'),alias=name.normalize('NFD');
+ fs.writeFileSync(name,bytes,{flag:'wx'});
+ if(!fs.existsSync(alias)||fs.statSync(name).ino!==fs.statSync(alias).ino)return t.skip('volume distinguishes Unicode spellings');
+ const store=createDocumentFileStore(),base=store.read(alias);
+ fs.renameSync(name,name+'.retained');
+ let cause;
+ try{store.read(alias);}catch(e){cause=e;}
+ assert.equal(cause.code,'ENOENT');
+ assert.equal(store.missingAtBoundPath(base,cause),true);
+ assert.equal(store.missingAtBoundPath(base,{code:'ENOENT',path:alias+'.other'}),false);
+ assert.equal(store.missingAtBoundPath(base,{code:'EACCES',path:name}),false);
+ fs.writeFileSync(name,'Replacement',{flag:'wx'});
+ assert.equal(store.missingAtBoundPath(base,cause),false);
+});
+test('automatic reopen prefers the active writer over a retained conflict and a second comparison cannot fork it',async()=>{
+ const f=fixture({automaticFiles:true}),old=(await f.call({operation:'open-file'})).snapshot;
+ const local=edit(f,old,'Local ');fs.writeFileSync(f.file,'Disk');
+ const q={sessionId:old.sessionId,expectedRevision:local.revision};
+ const compare=()=>f.call({operation:'compare-linked-file',...q}).comparison.token;
+ const fork=()=>f.call({operation:'edit-compared-file',...q,comparisonToken:compare()});
+ const latest=fork().snapshot;
+ assert.equal((await f.call({operation:'open-file'})).snapshot.sessionId,latest.sessionId);
+ assert.equal(fork().code,'file-already-open');
+ assert.equal(f.call({operation:'list'}).sessions.length,2);
+ assert.equal(snapshot(f,old.sessionId).source,local.source);
+ assert.equal(snapshot(f,old.sessionId).originalSave.stopped,true);
+ assert.equal(fs.readFileSync(f.file,'utf8'),'Disk');
 });
 test('comparison preserves local edits and opens a separately bound editable disk version after confirmation',async()=>{
  const f=fixture(),s=(await f.call({operation:'open-file'})).snapshot,local=edit(f,s,'Local '),disk='# 外部\n\nDisk version.';fs.writeFileSync(f.file,disk);

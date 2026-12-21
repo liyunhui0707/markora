@@ -453,14 +453,28 @@ test('preload draft restoration fences composition, pending and unknown IPC with
   f.pending[0].reject(Error('synthetic edit response loss')); await assert.rejects(edit);
   assert.equal((await f.api.restoreDraft('draft')).code, 'ipc-outcome-unknown'); assert.equal(f.pending.length, 1);
 });
+const freshDraft = () => ({sessionId:'fresh', temporary:true, readOnly:false, source:'草稿😀', revision:0,
+  dirty:false, canUndo:false, canRedo:false, blocked:false, originalSave:null, linkedFile:null});
 test('preload draft restoration validates temporary identity and rejects late revoked snapshots', async () => {
   for (const kind of ['valid', 'readonly', 'malformed', 'invalidated']) {
     const f = preloadFixture(), call = f.api.restoreDraft('draft');
     assert.equal(f.pending[0].payload.operation, 'restore-draft');
     if (kind === 'invalidated') f.events.emit('document-demo:invalidated', {}, { sessionId: 'fresh' });
-    f.pending[0].resolve(kind === 'malformed' ? null : { ok: true, snapshot: { sessionId: 'fresh', temporary: true, readOnly: kind === 'readonly' } });
+    f.pending[0].resolve(kind === 'malformed' ? null : { ok: true, snapshot: { ...freshDraft(), readOnly: kind === 'readonly' } });
     const result = await call; assert.equal(result.ok, kind === 'valid');
     if (kind !== 'valid') assert.equal(result.snapshot, undefined);
+  }
+});
+test('preload rejects an already edited or bound restoration before it can replace current input', async () => {
+  for (const invalid of [{revision:1},{dirty:true},{canUndo:true},{canRedo:true},{blocked:true},
+    {source:null},{automaticSave:true},{originalSave:{available:true}},{linkedFile:{filePath:'another.md'}}]) {
+    const f=preloadFixture(), call=f.api.restoreDraft('draft');
+    f.pending[0].resolve({ok:true,snapshot:{...freshDraft(),...invalid}});
+    const result=await call;
+    assert.equal(result.ok,false,JSON.stringify(invalid));
+    assert.equal(result.snapshot,undefined);
+    assert.equal((await f.api.restoreDraft('draft')).code,'ipc-outcome-unknown');
+    assert.equal(f.pending.length,1);
   }
 });
 test('preload backup receipts for revoked sessions never reach the renderer', () => {

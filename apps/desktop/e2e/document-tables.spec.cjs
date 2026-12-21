@@ -4,6 +4,21 @@ const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {createHomeFixture}=require('../test/helpers/home-fixture.cjs');
 const {authorMixedDocument}=require('./common-authoring.cjs');
+async function assertTableButtons(p) {
+  const buttons=p.locator('#table-tools button');
+  await expect(buttons).toHaveCount(6);
+  await expect.poll(()=>buttons.evaluateAll(nodes=>nodes.filter(node=>{
+    const rect=node.getBoundingClientRect();
+    return !node.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+  }).map(node=>node.id))).toEqual([]);
+}
+async function insertTable(p,info) {
+  await clickWorkspaceControl(p,'insert-table');
+  await expect(p.locator('#table-tools')).toBeVisible();
+  await expect(p.locator('#writing-toolbar')).toBeHidden();
+  await assertTableButtons(p);
+  await p.screenshot({path:info.outputPath('table-inserted.png'),scale:'css'});
+}
 test('basic tables: create, cells, navigation, rows/columns, history, export/reopen and recovery',async({},info)=>{
  test.setTimeout(90000);if(!process.env.E2E_ELECTRON_EXECUTABLE)throw Error('isolated runtime required');
  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-tables-e2e-'))),original=path.join(root,'Original.md');
@@ -14,7 +29,7 @@ test('basic tables: create, cells, navigation, rows/columns, history, export/reo
  async function launch(){const cwd=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-')));
   app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recents')],cwd,env,chromiumSandbox:true});
   exit=new Promise(r=>app.process().once('close',(code,signal)=>r({code,signal})));const p=await app.firstWindow();p.on('pageerror',e=>faults.push(e.message));
-  await app.evaluate(({dialog,BrowserWindow},original)=>{dialog.showMessageBoxSync=()=>1;dialog.showMessageBox=async()=>({response:1});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[original]});BrowserWindow.getAllWindows()[0].hide();},original);
+  await app.evaluate(({dialog,BrowserWindow},original)=>{dialog.showMessageBoxSync=()=>1;dialog.showMessageBox=async()=>({response:1});dialog.showOpenDialog=async()=>({canceled:false,filePaths:[original]});BrowserWindow.getAllWindows()[0].show();},original);
   await expect(p.locator('#empty-new')).toBeEnabled();return p;
  }
  async function stop(){if(app){await app.close();app=null;expect(await exit).toEqual({code:0,signal:null});}}
@@ -26,13 +41,14 @@ test('basic tables: create, cells, navigation, rows/columns, history, export/reo
   let p=await launch();await p.locator('#empty-open').click();await expect(p.locator('#editor table')).toBeVisible();await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
   await p.locator('#edit-copy').click();await selectCell(p,2,true);await p.keyboard.type('Edited');
   await expect.poll(async()=>(await current(p)).source).toBe('# Keep\r\n\r\n| A | B |\r\n| :--- | ---: |\r\n|Edited| Two |\r\n');expect(await fs.readFile(original)).toEqual(originalBytes);
-  await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();await p.locator('#insert-table').click();
+  await clickWorkspaceControl(p,'new-temporary');await p.locator('#editor p').click();await insertTable(p,info);
   await expect(p.locator('#editor table p')).toHaveCount(6);await selectCell(p,0,true);await p.keyboard.type('Item');
   await p.keyboard.press('Tab');await p.keyboard.press('Meta+Shift+ArrowRight');await p.keyboard.type('Status');
   await selectCell(p,2);await p.keyboard.type('First');await p.keyboard.press('Tab');await p.keyboard.type('Ready');
   await p.keyboard.press('Enter');await p.keyboard.type('Next');await p.keyboard.press('Tab');await p.keyboard.type('Third');
   const source=async want=>expect.poll(async()=>(await current(p)).source).toBe(want);
   const base='|Item|Status|\n|---|---|\n|First|Ready|\n||Next|\n|Third||';await source(base);
+  await assertTableButtons(p);
   await p.locator('#table-add-column').click();await expect(p.locator('#editor tr').first().locator('th')).toHaveCount(3);
   const added=(await current(p)).source;await p.keyboard.press('Meta+z');await source(base);await p.keyboard.press('Meta+Shift+z');await source(added);
   await p.locator('#table-delete-column').click();await source(base);
@@ -71,7 +87,7 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   const cwd=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'document-safe-create-')));
   app=await _electron.launch({executablePath:process.env.E2E_ELECTRON_EXECUTABLE,args:[path.resolve(__dirname,'../main.js'),'--document-readonly','--document-persistent-copy','--document-drafts-test-root='+path.join(root,'drafts'),'--document-recents-test-root='+path.join(root,'recents')],cwd,env,chromiumSandbox:true});
   exit=new Promise(r=>app.process().once('close',(code,signal)=>r({code,signal})));const p=await app.firstWindow();p.on('pageerror',e=>faults.push(e.message));
-  await app.evaluate(({dialog,BrowserWindow})=>{dialog.showMessageBoxSync=()=>1;dialog.showMessageBox=async()=>({response:1});BrowserWindow.getAllWindows()[0].hide();});
+  await app.evaluate(({dialog,BrowserWindow})=>{dialog.showMessageBoxSync=()=>1;dialog.showMessageBox=async()=>({response:1});BrowserWindow.getAllWindows()[0].show();});
   await expect(p.locator('#empty-new')).toBeEnabled();return p;
  }
  async function stop(){if(app){await app.close();app=null;const result=await exit;exits.push(result);expect(result).toEqual({code:0,signal:null});}}
@@ -90,7 +106,7 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   body+='\n\n- [ ] Plan\n  - [ ] Child';await check(body);
   await p.keyboard.press('Enter');await p.keyboard.press('Shift+Tab');await p.keyboard.press('Enter');
   await check(body+'\n\n');await p.keyboard.type('Results');body+='\n\nResults';await check(body);
-  await p.locator('#insert-table').click();const table='|列 1|列 2|\n|---|---|\n|||\n|||';await check(body+'\n\n'+table);
+  await insertTable(p,info);const table='|列 1|列 2|\n|---|---|\n|||\n|||';await check(body+'\n\n'+table);
   await select(p,p.locator('#editor table p').nth(0),true);await p.keyboard.type('Item');
   await select(p,p.locator('#editor table p').nth(1),true);await p.keyboard.type('State');
   await select(p,p.locator('#editor table p').nth(2));await p.keyboard.type('Draft');await p.keyboard.press('Tab');await p.keyboard.type('Ready');
@@ -98,6 +114,7 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   await select(p,p.locator('#editor table p').nth(2),true);
   await p.locator('#editor .tiptap').evaluate(n=>{const d=new DataTransfer();d.setData('text/plain','文档😀');n.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));});
   edited=edited.replace('Draft','文档😀');await check(body+'\n\n'+edited);
+  await assertTableButtons(p);
   await p.locator('#table-add-column').click();await expect(p.locator('#editor tr').first().locator('th')).toHaveCount(3);
   await expect.poll(()=>p.locator('#status').textContent().then(s=>JSON.parse(s).historyPending)).toBe(false);const expanded=await source();
   await p.keyboard.press('Meta+z');await check(body+'\n\n'+edited);await p.keyboard.press('Meta+Shift+z');await check(expanded);
@@ -112,6 +129,11 @@ test('structured document: mixed authoring, switching, export snapshot and resta
   const widths=await p.evaluate(()=>({body:document.body.scrollWidth,viewport:innerWidth}));expect(widths.body).toBeLessThanOrEqual(widths.viewport);
   await p.locator('#editor table').scrollIntoViewIfNeeded();
   await p.screenshot({path:info.outputPath('mixed-table-narrow.png')});
+  await clickWorkspaceControl(p,'show-format-tools');
+  await expect(p.locator('#writing-toolbar')).toBeVisible();
+  await assertTableButtons(p);
+  await p.keyboard.press('Escape');
+  await expect(p.locator('#writing-toolbar')).toBeHidden();
   fixture=createHomeFixture('Writing-synthetic-E2E-');const target=path.join(fixture.dir,'Mixed.md');
   await app.evaluate(({dialog},target)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:target});},target);
   await createMarkdownCopy(p);await expect(p.locator('#open-confirmed-copy')).toBeVisible();

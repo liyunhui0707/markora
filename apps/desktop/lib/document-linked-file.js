@@ -6,7 +6,7 @@ const {failure}=require('./document-contract');
 // Observations never rebase the draft, clear a stopped save or restore write authority.
 function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
  const comparisons=new WeakMap();
- const target=s=>s?.origin?.snapshot||(!s?.syntheticTemporary?s?.snapshot:null);
+ const target=s=>s?.origin?.snapshot||(!s?.syntheticTemporary&&!s?.unlinkedTemporary?s?.snapshot:null);
  const code=e=>['ENOENT','ENOTDIR'].includes(e.code)?'file-unavailable'
   :['EACCES','EPERM'].includes(e.code)?'read-failed'
   :['unsupported-file','unsupported-size','unsupported-path','external-change'].includes(e.code)?e.code:'read-failed';
@@ -66,7 +66,12 @@ function createLinkedFileAccess({store,sessions,openSnapshot,closeDocument}) {
   const base=target(sessions.get(document));if(!base)return failure('linked-file-unavailable');
   try{return openSnapshot(store.read(base.filePath),{parse});}catch(e){return failure(code(e));}
  }
- function navigationRecord(document){const base=target(sessions.get(document));return base?{filePath:base.requestedPath||base.filePath,identity:{...base.identity},originalBytes:Buffer.from(base.bytes),blocked:false}:null;}
+ // A coordinated save changes the inode. Keep the verified disk spelling as
+ // the stable catalog key even when the last open used another APFS spelling.
+ function navigationRecord(document){
+  const base=target(sessions.get(document));
+  return base?{filePath:base.filePath,identity:{...base.identity},originalBytes:Buffer.from(base.bytes),blocked:document.blocked}:null;
+ }
  function matchesLinkedFile(document,original){
   const s=sessions.get(document),base=target(s),fresh=sessions.get(original)?.snapshot;
   return !!(s?.origin&&!s.origin.stopped&&base&&fresh&&base.filePath===fresh.filePath&&base.identity.dev===fresh.identity.dev&&base.identity.ino===fresh.identity.ino&&base.bytes.equals(fresh.bytes));

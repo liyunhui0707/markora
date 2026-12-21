@@ -127,7 +127,9 @@ app.whenReady().then(async () => {
         detail:'保存会更新当前文件。也可以保留本地草稿后关闭，稍后从“草稿”恢复。',
         buttons:['保存','保留草稿并关闭','取消'],defaultId:0,cancelId:2,noLink:true});
       return ['save','keep-draft',false][result.response]??false;
-    } : null, revealFile: file => shell.showItemInFolder(file), allowTestCopies: testCopies, chooseCopy: persistentCopies ? async (win, { suggestedName, mode='save-as' } = {}) => {
+    } : null, revealFile: file => shell.showItemInFolder(file),
+    previewFile: process.platform === 'darwin' ? (win, file) => win.previewFile(file) : null,
+    allowTestCopies: testCopies, chooseCopy: persistentCopies ? async (win, { suggestedName, mode='save-as' } = {}) => {
       const selected=await dialog.showSaveDialog(win,{title:mode==='export'?'导出 Markdown 副本':'另存为 Markdown',
         defaultPath:suggestCopyPath(app.getPath('downloads'),suggestedName),
         message:mode==='export'?'创建 Markdown 副本及图片附件，当前保存位置不变。':'选择新文件名。保存后继续编辑此文件；已有文件不会被覆盖。',
@@ -143,7 +145,10 @@ app.whenReady().then(async () => {
       // Trusted main-owned bytes only: empty document or independent copy of an opened snapshot.
       const file = path.join(testCopies ? process.cwd() : root, `temporary-${++temporaryNumber}.md`);
       fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
-      const opened = service.open(file, { parse: projectSource, maxBytes: MAX_DOCUMENT_BYTES, ...(testCopies ? { syntheticTemporary: true } : {}) });
+      // A temporary backing file in read-only mode is never a linked original.
+      // Keep it separate from the explicitly authorized copy/export capability.
+      const opened = service.open(file, { parse: projectSource, maxBytes: MAX_DOCUMENT_BYTES,
+        ...(testCopies ? { syntheticTemporary: true } : { unlinkedTemporary: true }) });
       return opened;
     } : null,
     chooseFile: readOnlyWindow ? async win => {

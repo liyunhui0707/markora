@@ -11,9 +11,16 @@ export function projectExtended(node,source,position,definitions){
   const start=node.position.start.offset,end=node.position.end.offset;
   if(end-start>32768 || /^:::/.test(source.slice(start,start+3)))return null;
   if(node.type==='blockquote'&&source.slice(start,end).split(/\r\n|\r|\n/).some(line=>!/^ {0,3}>/.test(line)))return null;
-  let pos=position,rowCount=0;const leaves=[];
+  let pos=position,rowCount=0;const leaves=[],links=[];
+  // Mirror actual marked runs, even when the label is a read-only atom or
+  // lacks an exact editing map. Never extend a link over an unmarked break.
+  function recordLink(marks,length){
+    const mark=marks.find(m=>m.type==='link');
+    if(mark)links.push({from:pos,to:pos+length,href:mark.attrs.href});
+  }
   function text(value,map,marks,path){
     if(!value)return [];
+    recordLink(marks,value.length);
     if(map)leaves.push({from:pos,to:pos+value.length,path,...map});
     pos+=value.length;
     return [{type:'text',text:value,...(marks.length?{marks}:{})}];
@@ -22,6 +29,7 @@ export function projectExtended(node,source,position,definitions){
     if(!n.position)return null;
     const a=n.position.start.offset,b=n.position.end.offset,raw=source.slice(a,b);
     function atom(kind,tree){
+      recordLink(marks,1);
       pos++;
       return {type:'inlineDocumentPreview',attrs:{kind,tree},...(marks.length?{marks}:{})};
     }
@@ -136,7 +144,8 @@ export function projectExtended(node,source,position,definitions){
     out.content=content;pos++;return out;
   }
   const doc=block(node,[]);
-  return doc&&leaves.length?{doc,size:pos-position,from:position,to:pos,sourceFrom:start,sourceTo:end,leaves}:null;
+  return doc&&leaves.length?{doc,size:pos-position,from:position,to:pos,sourceFrom:start,sourceTo:end,leaves,
+    ...(links.length?{links}:{})}:null;
 }
 
 // Only split a top-level paragraph where both endpoints belong to one plain

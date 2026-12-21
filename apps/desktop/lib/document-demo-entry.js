@@ -39,19 +39,38 @@ import { syncNativeBackspaceSelection, syncNativeListSelection } from './documen
 
 import { applyBlockShortcut, applyInlineTyping, applyStructuredKey, applyTaskToggle } from './document-block-input.mjs';
 import { createLinkView } from './document-link-view.mjs';
+import { createLocalLinkFeedback } from './document-local-link-view.mjs';
 
 const api = window.documentDemo, byId = id => document.getElementById(id);
 let controller = null, editor = null, resetting = false, loading = false, selected = null, closingWindow=false;
 let automaticFiles = false;
 let switching = false, switchEpoch = 0, pendingSession = null, failedSession = null, navigationError = '';
 const drafts = new Map(), lifecycles = new Map();
-const fileIntent=createActionIntent({context:()=>({controller,state:controller?.state(),loading,invalid:activeInvalid(),nativeComposing:editor?.view.composing}),changed:()=>{if(controller)render(controller.state());},report:message=>{byId('workflow-status').textContent=message;}});
+// PM cannot focus a temporarily non-editable view. Commit the handoff only
+// after the file action has released its fence and rendered the new session.
+let writerFocus = null;
+function focusOpenedWriter(trigger) {
+  if (!controller || !editor || !readOnlyWindow || readOnlyDocument() || activeInvalid()) return;
+  if (fileIntent.waiting()) { writerFocus = {controller,trigger}; return; }
+  if (loading || switching || closingWindow || !editor.isEditable || editor.view.composing
+      || controller.state().composing || document.querySelector('dialog[open]')) return;
+  if (document.activeElement === trigger || document.activeElement === document.body) editor.view.focus();
+}
+function renderFileIntent() {
+  if (controller) render(controller.state());
+  if (fileIntent.waiting() || !writerFocus) return;
+  const request = writerFocus;
+  writerFocus = null;
+  if (request.controller === controller) focusOpenedWriter(request.trigger);
+}
+const fileIntent=createActionIntent({context:()=>({controller,state:controller?.state(),loading,invalid:activeInvalid(),nativeComposing:editor?.view.composing}),changed:renderFileIntent,report:message=>{byId('workflow-status').textContent=message;}});
 const formatView = createFormatView({byId,context:()=>({controller,editor,state:controller?.state(),loading,invalid:activeInvalid()}),report:viewerStatus});
 const tableView=createTableView({byId,context:()=>({controller,editor,state:controller?.state(),loading,invalid:activeInvalid()}),report:viewerStatus});
 const imagePreviews=createImagePreviews({api,context:()=>({state:controller?.state(),loading})});
 const imagePaste=createImagePaste({api,context:()=>({controller,editor,state:controller?.state(),selected,loading,invalid:activeInvalid()}),busy:value=>{loading=value;if(controller)render(controller.state());},report:viewerStatus});
 const imageView=createImageView({api,byId,context:()=>({controller,editor,state:controller?.state(),loading,invalid:activeInvalid()}),report:viewerStatus});
 const linkView = createLinkView({byId,context:()=>({controller,editor,state:controller?.state(),loading,invalid:activeInvalid()}),report:viewerStatus});
+const linkFeedback = createLocalLinkFeedback(byId('local-link-status'), payload => api.visitLocalLink(payload));
 const readingView = createReadingView({ byId, context: () => ({ editor, state: controller?.state(), loading, invalid: activeInvalid() }) });
 const sourceView = createSourceView({ byId, renderPreview:(box,fragment,context)=>renderBlockPreview(box,fragment,editor.schema,context), createEditor:createSourceEditor, saveFile:()=>fileIntent.run('保存',saveFile),run:(label,action)=>fileIntent.run(label,action), context: () => ({ controller, editor, state: controller?.state(), loading, invalid: activeInvalid(),
   sourceSelection:()=>{const at=editor.state.selection.from,span=projectSource(controller.state().source).spans.find(s=>at>=s.from&&at<=s.to);return span?span.sourceFrom+at-span.from:0;},
@@ -172,6 +191,7 @@ function show(code) {
     canUndo: current?.canUndo, canRedo: current?.canRedo });
 }
 function render(s) {
+  linkFeedback.sync(loading || switching || activeInvalid() || s.locked || s.pending ? null : s.confirmed);
   if (typingTimer !== null && !routineInput(s)) endTyping();
   presentation.clear();
   if(!s.composing&&!editor?.view.composing&&byId('workflow-status').textContent.startsWith('请先完成当前选词'))byId('workflow-status').textContent='';
@@ -249,6 +269,7 @@ function updateFileBadge(s) {
   if (badge.textContent !== label) badge.textContent = label;
 }
 const presentation = createPresentationScheduler({render,fast:s=>{
+  linkFeedback.sync(null); // Pending edits can precede the full render by one frame.
   updateFileBadge(s);
   const summary = byId('backup-summary');
   if (typingTimer !== null && summary.dataset.tone !== 'error') summary.hidden = true;
@@ -315,10 +336,28 @@ function protectOpaqueBlocks(state) {
   // Do not let native IME start editing them only to lose its end event when
   // the source-range gate rejects/redraws that mutation. The gate remains final.
   state.doc.descendants((node, pos) => {
+    if (node.type.name === 'codeBlock' && node.attrs.sourceEditable && [null, 'text'].includes(node.attrs.language)
+        && node.textContent.startsWith('/') && node.textContent.split('\n').every(line => /^\/[^/\s]/.test(line))) {
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'document-path-list' }));
+    }
     if (node.type.name === 'codeBlock' && !node.attrs.sourceEditable) decorations.push(Decoration.node(pos, pos + node.nodeSize,
       { contenteditable: 'false', 'aria-readonly': 'true', title: '此 Markdown 块暂不支持编辑，原文已保留。' }));
   });
   return DecorationSet.create(state.doc, decorations);
+}
+function visitDocumentLink(view, event, keyboard = false) {
+  const link = event.target.closest?.('.document-source-link[data-local-link]');
+  if (!event.isTrusted || !link || (!keyboard && (event.button !== 0 || (!readOnlyDocument() && !event.metaKey)))
+      || event.shiftKey || event.altKey || event.ctrlKey) return false;
+  if (!keyboard && !event.metaKey && !view.dom.ownerDocument.getSelection()?.isCollapsed) return false;
+  event.preventDefault();
+  const state = controller?.state();
+  if (!state || loading || switching || activeInvalid() || view.composing || state.pending || state.composing
+      || state.locked || state.historyPending || state.compositionInvalid || state.source !== state.confirmed.source) return true;
+  const {sessionId, revision} = state.confirmed;
+  const position = view.posAtDOM(link, 0);
+  void linkFeedback.request({sessionId, expectedRevision:revision, position});
+  return true;
 }
 function finishCompositionForPointer(view, event) {
   const s = controller?.state();
@@ -335,6 +374,7 @@ function finishCompositionForPointer(view, event) {
 }
 const readingPositions = new Map();
 function install(snapshot, selection) {
+  linkFeedback.clear();
   endTyping();
   presentation.clear();
   if (lifecycles.has(snapshot.sessionId)) throw Error('Blocked session');
@@ -368,11 +408,13 @@ function install(snapshot, selection) {
         handleDoubleClickOn:(_view,_pos,node,nodePos,event)=>['documentPreview','inlineDocumentPreview'].includes(node.type.name)&&!event.target.closest('button')&&openCurrentBlock(nodePos),
         handleDOMEvents: {
         click: (view,event)=>{
+          if (visitDocumentLink(view, event)) return true;
           const button=event.target.closest?.('[data-preview-jump]');
           if(!button)return false;
           event.preventDefault();followPreviewJump(button,view.dom,viewerStatus);return true;
         },
         keydown: (view, event) => {
+          if (event.key === 'Enter' && !event.repeat && !event.isComposing && visitDocumentLink(view, event, true)) return true;
           const jump=event.target.closest?.('button[data-preview-jump]');
           if(jump&&['Enter',' '].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey
               &&!event.isComposing&&!view.composing&&!controller?.state().composing){
@@ -397,6 +439,12 @@ function install(snapshot, selection) {
         },
         mousedown: (view,event)=>{
           if(finishCompositionForPointer(view,event))return true;
+          // ProseMirror uses Cmd-mousedown for node selection. Keep the link and
+          // its position stable through mouseup when the gesture requests a preview.
+          if (event.button === 0 && event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey
+              && event.target.closest?.('.document-source-link[data-local-link]') && !view.composing) {
+            event.preventDefault(); return true;
+          }
           // Selecting the enclosing PM atom on mouseup can replace the button
           // between mousedown and click. Navigation owns this pointer gesture.
           if(event.button===0&&event.target.closest?.('button[data-preview-jump]')&&!view.composing&&!controller?.state().composing){
@@ -435,7 +483,7 @@ function install(snapshot, selection) {
   if (resume) byId('document-scroll').scrollTop = resume.top;
 }
 async function load() {
-  const id = byId('documents').value, s = controller?.state();
+  const id = byId('documents').value, s = controller?.state(), trigger = document.activeElement;
   if ((loading && !switching) || s?.pending || s?.composing || s?.historyPending) {
     byId('documents').value = selected || ''; writingShell.sync(); recentView.sync(); show('document-busy'); return;
   }
@@ -453,6 +501,7 @@ async function load() {
       loading = false; switching = false; pendingSession = null;
       byId('documents').value = selected || '';
       if (controller) render(controller.state()); else { writingShell.sync(); recentView.sync(); show(); }
+      if (id === selected && !navigationError) focusOpenedWriter(trigger);
     }
   }
 }
@@ -503,6 +552,7 @@ api.onLifecycle(({ sessionId, state }) => {
   if (controller) render(controller.state()); else { writingShell.sync(); recentView.sync(); show(); }
 });
 async function finishDocumentClose(id) {
+  linkFeedback.clear();
   endTyping();
   presentation.clear();
   const options = [...byId('documents').options], index = options.findIndex(o => o.value === id);
@@ -544,7 +594,7 @@ function viewerStatus(message, notice = false, sourceAction = false) {
   byId('viewer-status').toggleAttribute('data-notice', notice);
 }
 async function openDocument(temporary = false, editingCopy = false, draftId = null, confirmedCopy = null, recentId = null, nativeRequestId = null, linkedRequest = null, comparedRequest = null) {
-  const state = controller?.state();
+  const state = controller?.state(), trigger = document.activeElement;
   if (!readOnlyWindow || closingWindow || loading || state?.pending || state?.composing || state?.compositionInvalid || state?.historyPending) return;
   const original = state?.confirmed;
   if (confirmedCopy && (activeInvalid() || state.locked || state.compositionInvalid || state.recoveryRecords.length
@@ -572,6 +622,7 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
         'edit-copy-outcome-unknown': '副本创建结果未知，请勿重复创建；原文件仍为只读。',
         'temporary-create-failed': '无法创建独立编辑副本。', 'copy-session-invalidated': '原文会话已不可用。',
         'source-hash-mismatch': '无法验证已打开的内容。', 'stale-revision': '已打开的文档修订发生变化。',
+        'file-already-open':'磁盘版本已在可写标签中打开，请切换到该标签。',
         'comparison-stale':'磁盘或当前写作已变化，请重新核对。', 'comparison-outcome-unknown':'核对操作结果尚未确认，请保留当前文档并查看已打开文档。', 'external-change': '文件在读取期间发生变化。', 'session-limit': '当前窗口已达到八份文档上限。' };
       viewerStatus((messages[r.code] || '无法打开所选文件。') + ' 当前文档未改变。', true);
       return r;
@@ -618,7 +669,7 @@ async function openDocument(temporary = false, editingCopy = false, draftId = nu
     loading = false; for (const id of ['open-file', 'empty-open', 'new-temporary']) byId(id).disabled = false;
     if (controller) render(controller.state()); else writingShell.sync(); recentView.sync();
     void recentView.refresh();
-    if ((temporary||candidate?.temporary) && candidate?.sessionId === selected && !activeInvalid()) editor?.view.focus();
+    if (candidate?.temporary && candidate.sessionId === selected) focusOpenedWriter(trigger);
   }
 }
 const openReadOnly = () => { dismissPassivePanels(byId);if (!document.querySelector('dialog[open]') && !linkView.isOpen() && !imageView.isOpen() && !nameView.isOpen() && !sourceView.isOpen()) return openDocument(false); };

@@ -86,8 +86,22 @@ test('capacity workflow: long mixed source, sixteen rasters, history, save back,
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());await p.screenshot({path:info.outputPath('capacity-writing.png')});
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].hide());
     fixture=createSaveFolderFixture(info.outputDir);await fs.writeFile(info.outputPath('fixture-created.json'),JSON.stringify({dir:fixture.dir}));const target=path.join(fixture.dir,'Article.md');
-    await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},target);
-    await createMarkdownCopy(p);
+    const independent=path.join(fixture.dir,'Export','Copy.md');
+    await fs.mkdir(path.dirname(independent),{mode:0o700});
+    const beforeExport=await snap(p);
+    expect(beforeExport.originalSave.filePath).toBe(original);
+    await app.evaluate(({dialog},files)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:files.shift()});},[independent,target]);
+    await createMarkdownCopy(p,'export');
+    await expect.poll(async()=>(await snap(p))?.confirmedCopy?.filePath).toBe(independent);
+    const copy=await snap(p);
+    expect(copy.originalSave.filePath).toBe(original);
+    expect(copy.dirty).toBe(beforeExport.dirty);
+    expect(copy.canUndo).toBe(beforeExport.canUndo);
+    expect(copy.confirmedCopy.attachments).toHaveLength(16);
+    expect(await fs.readFile(independent)).toEqual(Buffer.from('\ufeff'+withImage.source));
+    await createMarkdownCopy(p,'save-as');
+    await expect.poll(async()=>(await snap(p))?.originalSave?.filePath).toBe(target);
+    expect((await snap(p)).dirty).toBe(false);
     await expect.poll(async()=>(await snap(p))?.confirmedCopy?.filePath).toBe(target);
     const exported=await snap(p),bytes=await fs.readFile(target);expect(bytes).toEqual(Buffer.from('\ufeff'+withImage.source));
     expect(exported.confirmedCopy.sha256).toBe(hash(bytes));expect(exported.confirmedCopy.attachments).toHaveLength(16);
@@ -100,6 +114,7 @@ test('capacity workflow: long mixed source, sixteen rasters, history, save back,
     await clickWorkspaceControl(p,'format-redo');await expect.poll(async()=>(await snap(p)).source).toBe(applied);
     const saveRevision=(await snap(p)).revision,saveAt=Date.now();await clickWorkspaceControl(p,'save-original');await expect.poll(async()=>(await snap(p))?.originalSave?.lastConfirmed?.revision).toBe(saveRevision);timings.saveMs=Date.now()-saveAt;
     expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+applied));
+    expect(await fs.readFile(independent)).toEqual(bytes);
     const saved=await snap(p);expect(await fs.readFile(path.join(root,'versions',saved.originalSave.receipt.recordId,'baseline.md'))).toEqual(bytes);
     await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},target);
     await clickWorkspaceControl(p,'open-file');await expect(p.locator('#editor .tiptap')).toHaveAttribute('contenteditable','false');
@@ -118,7 +133,7 @@ test('capacity workflow: long mixed source, sixteen rasters, history, save back,
     expect(await fs.readFile(target)).toEqual(Buffer.from('\ufeff'+applied));expect(await fs.readFile(original)).toEqual(originalBytes);expect(await fs.readFile(picture)).toEqual(png);
     await stop();expect(faults).toEqual([]);expect(requests).toEqual([]);passed=true;
     result={ok:true,root,headings:701,originalBytes:originalBytes.length,originalUnchanged:true,imageUnchanged:true,
-      exportSha256:hash(bytes),attachmentSha256:hash(png),laterEditsIsolated:true,sourceViewPreservedState:true,
+      exportSha256:hash(bytes),exportRetainedBinding:true,saveAsRebound:true,attachmentSha256:hash(png),laterEditsIsolated:true,sourceViewPreservedState:true,
       recoveredSourceExact:true,continuedEditingAfterRecovery:true,history:true,textUnits:source.length,imageCount:16,largeImageBytes:png.length,timings,exits,requests,nativeDialogs:'controlled',nativeIME:'NOT VERIFIED'};
   } catch(error) {
     await fs.writeFile(info.outputPath('failure.json'),JSON.stringify({message:error.message,timings,root},null,2));

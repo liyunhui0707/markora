@@ -3,6 +3,7 @@ const {test,expect,_electron}=require('@playwright/test');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {createSaveFolderFixture}=require('../test/helpers/save-folder-fixture.cjs');
 const {stopOwnedElectron}=require('./helpers/document-owned-stop.cjs');
+const {observeInput,holdRead,releaseRead,drainInput,verifyBurst}=require('./helpers/document-input-observer.cjs');
 
 test('markora quality workflow: typed delimiters, precise preview hits and byte-exact reopen',async({},info)=>{
   test.setTimeout(120000);
@@ -117,21 +118,19 @@ test('markora quality workflow: typed delimiters, precise preview hits and byte-
           if(tag==='[data-document-link]'){
             // Hold one read across real key events, as can happen during a catalog refresh
             // or a snapshot on a slower main process. All format writes still go to main.
-            await app.evaluate(({ipcMain})=>{
-              const channel='document-demo:request',original=ipcMain._invokeHandlers.get(channel);
-              ipcMain.removeHandler(channel);
-              ipcMain.handle(channel,async(event,payload)=>{
-                const result=await original(event,payload);
-                if(payload.operation==='snapshot'&&!globalThis.releaseTypingRead)
-                  await new Promise(resolve=>{globalThis.releaseTypingRead=resolve;});
-                return result;
-              });
-            });
-            await page.evaluate(()=>{void window.documentDemo.snapshot({sessionId:document.querySelector('#documents').value});});
-            await expect.poll(()=>app.evaluate(()=>typeof globalThis.releaseTypingRead)).toBe('function');
-          }
-          await page.keyboard.type(raw);
-          if(tag==='[data-document-link]')await app.evaluate(()=>globalThis.releaseTypingRead());
+            await observeInput(app,page,raw);
+            await holdRead(app,page);
+            let trace;
+            try {
+              try { await page.keyboard.type(raw); }
+              finally { await releaseRead(app); }
+              await expect.poll(async()=>(await snapshot())?.source).toBe(expected+raw);
+            } finally {
+              trace=await drainInput(app,page);
+              await fs.writeFile(info.outputPath('typing-receipts.json'),JSON.stringify(trace,null,2));
+            }
+            verifyBurst(trace,expected,raw);
+          } else await page.keyboard.type(raw);
           expected+=raw;
           await expect.poll(async()=>(await snapshot())?.source).toBe(expected);
           await expect(last.locator(tag)).toHaveText(value);

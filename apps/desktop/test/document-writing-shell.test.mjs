@@ -9,7 +9,10 @@ function fixture() {
   const byId = id => {
     if (!nodes.has(id)) {
       const events = {}, attrs = {};
-      const n = { hidden: false, open: false, disabled: false, attrs, events, dataset: {}, value: '', textContent: '',
+      let text = '';
+      const n = { hidden: false, open: false, disabled: false, attrs, events, dataset: {}, value: '',
+        get textContent() { return text + this.children.map(child=>child.textContent).join(''); },
+        set textContent(value) { text = value; this.children = []; },
         options: [], children: [], ownerDocument: doc,
         append(...items) { this.children.push(...items); }, prepend(...items) { this.children.unshift(...items); },
         remove() { for (const node of nodes.values()) node.children = node.children.filter(child => child !== this); },
@@ -66,6 +69,8 @@ test('titlebar switcher uses real session IDs and text labels, highlights only t
     return new Promise(resolve => { finish = () => { c.loading = false; c.pendingSession = null; byId('documents').value = 'original'; shell.sync(); resolve(); }; });
   };
   assert.equal(row('original').children[0].textContent, '<original>.md');
+  assert.equal(byId('document-name').textContent, '<original>.md');
+  assert.equal(byId('document-name').children.at(-1).textContent,'al>.md');
   assert.equal(row('original').attrs['aria-current'], 'true');
   const request = row('draft').onclick();
   assert.equal(calls, 1); assert.equal(row('original').attrs['aria-current'], 'true');

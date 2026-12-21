@@ -25,6 +25,17 @@ function lifecycle(sessionId, state) {
   if (state === 'invalidated') for (const listener of listeners) listener({ sessionId });
 }
 const blocked = sessionId => ({ ok: false, code: states.get(sessionId) === 'invalidated' ? 'unknown-session' : states.get(sessionId) });
+// A backup can carry any recorded revision. Its newly opened model must start
+// at revision zero with no prior edits, history or authority to write a file.
+function freshFork(snapshot, sessionId, operation) {
+  if (typeof snapshot?.sessionId !== 'string' || snapshot.sessionId === sessionId
+      || snapshot.temporary !== true || snapshot.readOnly !== false) return false;
+  if (operation !== 'restore-draft') return true;
+  return snapshot.revision === 0 && snapshot.dirty === false && snapshot.blocked === false
+    && snapshot.canUndo === false && snapshot.canRedo === false
+    && typeof snapshot.source === 'string' && snapshot.source.length <= 524288
+    && snapshot.originalSave === null && snapshot.linkedFile === null && !snapshot.automaticSave;
+}
 ipcRenderer.on('document-demo:invalidated', (_event, data) => lifecycle(data?.sessionId, 'invalidated'));
 const request = async (operation, data = {}) => {
   const sessionId = data?.sessionId;
@@ -46,7 +57,7 @@ const request = async (operation, data = {}) => {
   const standardOpening=operation==='open-file';
   const newFile=operation==='new-file';
   const writingSnapshot=r=>r.openedForWriting===true?r.snapshot?.temporary===true&&r.snapshot.readOnly===false&&r.snapshot.originalSave?.available===true&&typeof r.snapshot.linkedFile?.filePath==='string'&&r.snapshot.originalSave.filePath===r.snapshot.linkedFile.filePath:r.openedForWriting===undefined&&r.snapshot?.readOnly===true&&r.snapshot.temporary!==true;
-  const linkedAction=['locate-moved-file','inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
+  const linkedAction=['visit-local-link','locate-moved-file','inspect-linked-file','open-linked-file','reveal-linked-file'].includes(operation);
   const originalSaving=operation==='save-original';
   const forking = operation === 'edit-copy' || operation === 'restore-draft';
   const following = operation === 'open-confirmed-copy' || operation === 'reveal-confirmed-copy';
@@ -165,9 +176,8 @@ const request = async (operation, data = {}) => {
       result.state !== (operation==='offload-save-recovery'||data.action==='offload' ? 'offloaded' : data.action === 'archive' ? 'archived' : 'available')))) {
     draftManagementUnknown = true; return { ok: false, code: 'draft-operation-unknown' };
   }
-  if (forking && (!result || typeof result.ok !== 'boolean' || (result.ok &&
-      (typeof result.snapshot?.sessionId !== 'string' || result.snapshot.sessionId === sessionId
-       || result.snapshot.temporary !== true || result.snapshot.readOnly !== false)))) {
+  if (forking && (!result || typeof result.ok !== 'boolean' ||
+      (result.ok && !freshFork(result.snapshot, sessionId, operation)))) {
     unknown.set(sessionId, 'edit-copy-outcome-unknown'); return { ok: false, code: 'edit-copy-outcome-unknown' };
   }
   if (forking && result.ok && states.has(result.snapshot.sessionId)) return blocked(result.snapshot.sessionId);
@@ -245,6 +255,7 @@ contextBridge.exposeInMainWorld('documentDemo', {
   editComparedFile: data => request('edit-compared-file',data),
   inspectLinkedFile: data => request('inspect-linked-file',data),
   openLinkedFile: data => request('open-linked-file',data),
+  visitLocalLink: data => request('visit-local-link',data),
   revealLinkedFile: data => request('reveal-linked-file',data),
   saveOriginal: data => request('save-original',data),
   offloadSaveRecovery: data => request('offload-save-recovery',data),
