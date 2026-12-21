@@ -4,11 +4,13 @@
 使用源码模式处理完整 Markdown，在已关联的可写文件中自动保存正文，并保留本地草稿和保存版本。
 不需要账号、Vault 或托管服务。
 
-[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.92.1/Markora-0.92.1-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
+[下载 Mac 版（Apple 芯片）](https://github.com/liyunhui0707/markora/releases/download/v0.92.2/Markora-0.92.2-arm64-mac.zip) · [产品官网](https://markora.outerepoch3.chatgpt.site) · [安装指南](docs/install.md) · [格式支持](docs/markdown-compatibility.md)
 
-**Markora 0.92.1** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
+**Markora 0.92.2** 支持在普通正文中粘贴整段 Markdown、新建文件时选择保存位置，并在已关联文件中自动保存。其他应用写入新版时，已保存的正文会重新载入；双方都有修改时保留当前编辑内容并提示冲突。发行状态、安装包及适用验收结果以
 [GitHub Releases](https://github.com/liyunhui0707/markora/releases) 为准。
 当前支持 Apple Silicon / arm64。本轮构建采用 ad-hoc 签名，未进行 Developer ID 签名和公证。
+
+0.92.2 改善了表格工具栏和混排长文的输入响应。在同一个窗口里重复打开同一文件时，即使文件名的大小写或重音拼写不同，只要 macOS 确认它们指向同一文件，就会复用已有写作标签。编辑时按住 ⌘ 点按正文或表格里的本地链接，可以预览支持的文件或在 Finder 中定位。
 
 ## 开始使用
 
